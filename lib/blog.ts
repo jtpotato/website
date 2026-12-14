@@ -1,4 +1,6 @@
 import { compileMDX } from "next-mdx-remote/rsc";
+import remarkGfm from "remark-gfm";
+import rehypePrettyCode from "rehype-pretty-code";
 import matter from "gray-matter";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -95,6 +97,12 @@ export async function getPostBySlug(slug: string) {
     source,
     options: {
       parseFrontmatter: true,
+      mdxOptions: {
+        remarkPlugins: [remarkGfm],
+        rehypePlugins: [
+          [rehypePrettyCode, { theme: "github-dark-dimmed", keepBackground: false }],
+        ],
+      },
     },
   });
 

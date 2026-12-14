@@ -80,6 +80,8 @@ tags:
 Your MDX content goes here.
 ```
 
+MDX posts support standard Markdown bullet lists (`-`), numbered lists (`1.`), and quotes (`>`). Footnotes use GitHub Flavored Markdown syntax: `[^note]` for a reference and `[^note]: Footnote text` for its definition.
+
 Notes:
 
 - `slug` is derived from the file name.
