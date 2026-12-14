@@ -1,0 +1,130 @@
+---
+title: "The Case for Rust"
+date: "2026-12-14"
+excerpt: "are we still chasing hype?"
+tags:
+  - programming
+---
+
+> Full disclosure: I am not a software engineer. I'm literally a guy with some questionable thoughts. I don't even write well. Maybe I'll get better at it the more I shout into the ether.
+
+I recently joined a UAV team at university, so I've been doing my best to learn a lot about programming for embedded systems, particularly in environments where failure shouldn't be an option.
+
+Given that Australia's summer break is rather long and affords the team an opportunity to reconsider its tech stack[^1], I would like to scrape some sources from the back of my mind to construct a set of criteria that a good stack[^2] (or perhaps just... process of writing software?) should achieve.
+
+[^1]: I would like to make clear that rewriting for the sake of 'it'll be in Rust' is a _bad idea_. However, when considering future extension to the code currently in place, I really do believe a rewrite is in order to prevent technical debt and make the addition of new features more likely to work first try.
+
+[^2]: My terminology is far from precise.
+
+Who better to learn from than the rules of NASA? [Holzmann's Power of 10 (2006)](https://spinroot.com/gerard/pdf/P10.pdf) was written primarily for C, but the codebase that I inherited still had a little ways to go before even getting to the starting point of these rules.
+
+Ideally in critical applications, when we write code, it should work. Preferably first try. On the ground, you can do all the unit tests, fuzz tests and integration tests that you want, but these tests only work if:
+
+1. you can guarantee your code runs the same way on your test runner as in the actual application
+2. your tests have covered every possible scenario you'll encounter
+
+I've spent enough time on Python to know that (1) is far from a guarantee. A significant number of files your program depends on and strewn across your entire system. And without investing some time/skills in Docker or some other packaging solution, it's near impossible to guarantee that what's running onboard, or on the person running the ground station, is the same as what ran on your test computer.
+
+This leads me to believe that **critical software needs to have reproducible builds**, and a good language/set of tools will **have decent packaging options, and package/environment management**
+
+---
+
+Holzmann makes the point that when working in a real team, with real deadlines, a set of 'coding guidelines' on how to write code will be completely ignored for the sake of getting code into production:
+
+> Not surprisingly, the existing coding guidelines tend to have little effect on what developers actually do when they write code. The most dooming aspect of many of the guidelines is that they rarely allow for comprehensive tool-based compliance checks.
+
+Putting every developer's code through a rigorous set of tool-based checks before being allowed into `main` is probably the only feasible way of actually enforcing programming standards. We can therefore conclude that a **good language requires adequate tooling for automated coding standards checks**.
+
+Holzmann further argues that JPL's choice of C is well supported by its long history and large selection of available tools. Given that this document was written in 2006, that JPL had been using C for decades prior and had built the infrastructure to work with C safely, it's hard to argue with this statement.
+
+We now briefly discuss each rule, and see if we can derive new rules for a good language.
+
+## The Power of Ten
+
+### Rule 1
+
+Rule 1 asks us to work with a reduced subset of a language's features that makes it easy to statically analyse. This can technically be achieved with any language, although it's easier in languages which have proper tooling.
+
+### Rule 2
+
+Rule 2 concerns the termination of loops. If they are expected to terminate, there must be a provable fixed upper bound. If they are not expected to terminate, they must provably never terminate. This is just enforced by static analysis, so not much for discussion.
+
+### Rule 3
+
+Rule 3 aims to prevent an entire class of bugs, like forgetting to free, or use-after-free, double-free, overprovisioning...
+
+Perhaps we can say a **good language is designed to make memory bugs difficult or impossible to write**.
+
+### Rule 4
+
+Rule 4 is a style rule, that functions should be short to be easily comprehensible.
+
+### Rule 5
+
+Rule 5 concerns assertions and error handling, as programs need actual error recovery paths and cannot just crash in JPL's applications.
+
+At a stretch, I'd like to conclude that **a good language should be capable of errors as return types, so that a type checker can enforce that all errors have been handled** by an explicit path.
+
+```rust
+fn main() {
+    let frame = match read_frame_from_camera() {
+        Ok(frame) => frame,
+        Err(err) => { // isn't this so cool?
+            eprintln!("camera read failed: {err}");
+            return;
+        }
+    };
+}
+```
+
+At even more of a stretch, I'd like to make the claim that errors as return types are the best way to handle errors. They make the possibility of the function returning an error _very clear_. In combination with a strong type system, you often don't need to inspect the implementation of the function to have a good understanding of how to handle a function's errors. There are other ways to accomplish error handling, like Exceptions with `try`/`catch`.
+
+```python
+def main():
+  try:
+    frame = read_frame_from_camera()
+  except Exception as e:
+    print("camera read failed: {e}")
+```
+
+However, it's incredibly difficult to trace what happens to a thrown Exception, as it magically escalates up the call stack until it hits its first `catch` block, without this behaviour being explicitly written into the code that called it.
+
+### Rule 6
+
+Essentially concerns variable scope and global mutable variables. It's just generally good practice to be very explicit with global state management, and to restrict its use because it can lead to a lot of logical errors. Not much to discuss here.
+
+### Rule 7
+
+Asks that the return value of all non-void functions be checked. This is solved by the principle discussed in Rule 5, errors as return types.
+
+### Rule 8
+
+I could just bad at software but I do agree, macros make everything really hard to read. And conditional compilation dramatically increases the number of tests needed. That said I can't possibly think of a language that actively promotes or requires macros/conditional compilation, so there's not much to think about here either.
+
+### Rule 9
+
+I too struggle to understand pointers. This rule is primarily intended to make the use of pointers more easy to understand/statically check. But a language should have a feature where pointers are guaranteed to point to valid memory, and that should be enforced by the compiler. This is significantly easier when **the language has a good model of memory ownership**
+
+### Rule 10
+
+Always compile with the most pedantic settings. So a good language should have **a very strict compiler**. Preferably, it comes with useful error/warning messages so we know what to do with all the errors we get.
+
+---
+
+Let's take a look at the criteria we've just constructed for what constitutes a 'good language'
+
+1. Output needs to be reproducible, portable, needs good package management
+2. Has good tools for static checks
+3. Designed to make memory bugs difficult/impossible to represent in idiomatic code
+4. Has errors as return types
+5. Has closures/similar variable scope management features
+6. Has a good model of memory ownership to enforce validity of pointers
+7. Has a strict, pedantic compiler with useful error/warning messages
+
+Any languages come to mind yet? Probably more than one. Rust isn't the only language to meet these criteria.
+
+Rust is now a mature language - it's been in stable release since 2015, and has been thoroughly tested in important projects like Firefox (2017), Discord backend services (2020), NASA's core Flight System (cFS) (2020) and the Linux Kernel (2021).
+
+Team familiarity, availability of software packages and problem-specific quirks will also have significant influence on whether Rust belongs in a new tech stack.
+
+Even so, the case can be made that Rust belongs on the agenda in these meetings.

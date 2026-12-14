@@ -25,13 +25,13 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
 
   return (
     <main className="p-4 max-w-3xl mx-auto mt-24">
-      <Link href="/blog" className="text-sm text-gray-400 hover:underline">
+      <Link href="/blog" className="text-sm text-text-muted hover:underline">
         Back to blog
       </Link>
       <article className="mt-6">
         <h1 className="text-5xl font-bold">{post.frontmatter.title}</h1>
-        <p className="text-gray-400 mt-2">{post.frontmatter.date}</p>
-        <div className="blog-content mt-10 text-gray-200 leading-8">
+        <p className="text-text-muted mt-2">{post.frontmatter.date}</p>
+        <div className="blog-content mt-10 text-text-secondary leading-8">
           {post.content}
         </div>
       </article>

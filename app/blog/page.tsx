@@ -12,15 +12,15 @@ export default async function BlogPage() {
 
   return (
     <main className="p-4 max-w-3xl mx-auto mt-24">
-      <Link href="/" className="text-sm text-gray-400 hover:underline">
+      <Link href="/" className="text-sm text-text-muted hover:underline">
         Back home
       </Link>
       <h1 className="text-5xl font-bold mt-4">Blog</h1>
-      <p className="text-gray-300 mt-4">Writing on STEM, projects, and learning.</p>
+      <p className="text-text-subtle mt-4">Writing on STEM, projects, and learning.</p>
 
       <section className="mt-12 grid gap-4">
         {posts.length === 0 ? (
-          <p className="text-gray-400">No posts yet.</p>
+          <p className="text-text-muted">No posts yet.</p>
         ) : (
           posts.map((post) => <BlogCard key={post.slug} post={post} />)
         )}

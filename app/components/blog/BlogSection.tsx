@@ -9,13 +9,13 @@ export default async function BlogSection() {
   return (
     <section className="mt-16">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="font-bold text-gray-400">Blog</h2>
-        <Link href="/blog" className="text-sm text-gray-300 hover:underline">
+        <h2 className="font-bold text-text-muted">Blog</h2>
+        <Link href="/blog" className="text-sm text-text-subtle hover:underline">
           View all
         </Link>
       </div>
       {latestPosts.length === 0 ? (
-        <p className="text-gray-400">No posts yet.</p>
+        <p className="text-text-muted">No posts yet.</p>
       ) : (
         <div className="grid gap-4">
           {latestPosts.map((post) => (

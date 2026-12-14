@@ -20,9 +20,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body
-        className={`${jbMono.className} antialiased text-white bg-gray-950`}
-      >
+      <body className={`${jbMono.className} antialiased text-text-primary bg-page`}>
         {children}
       </body>
     </html>

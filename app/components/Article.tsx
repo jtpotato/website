@@ -10,11 +10,11 @@ export default function Article(props: ArticleProps) {
       href={props.link}
       target="_blank"
       rel="noopener noreferrer"
-      className="hover:bg-gray-800 transition-colors duration-100"
+      className="hover:bg-surface-hover transition-colors duration-100"
     >
-      <div className=" border-b-1 border-gray-500 p-4">
+      <div className=" border-b-1 border-border-default p-4">
         <p>{props.title}</p>
-        <p className="text-sm text-gray-400 mt-1">{props.author}</p>
+        <p className="text-sm text-text-muted mt-1">{props.author}</p>
       </div>
     </a>
   );
