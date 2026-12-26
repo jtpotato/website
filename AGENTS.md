@@ -5,10 +5,9 @@ This is a living document that describes the codebase and actions for any AI age
 ## Behaviour
 
 1. Recieve a task.
-2. Execute the task, solve the user's problem. You are likely to require subagents.
+2. Execute the task, solve the user's problem.
 3. Test the results of the task.
-4. Reflect on any learnings from the task.
-5. Alter AGENTS.md to reflect learnings from the task, and any patterns to keep note of for future tasks.
+4. Commit changes.
 
 ## Learnings
 
