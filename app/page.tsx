@@ -85,7 +85,7 @@ export default function Home() {
           <Article
             title="Glendal Primary School students program robotic guinea pig to help domestic violence survivors"
             author="Herald Sun"
-            year={2024}
+            year={2017}
             link="https://www.heraldsun.com.au/leader/east/glendal-primary-school-students-program-robotic-guinea-pig-to-help-domestic-violence-survivors/news-story/90735dd3cf6857936225e83629e4943c"
           />
         </div>

@@ -22,6 +22,7 @@ This is a living document that describes the codebase and actions for any AI age
 - Next.js App Router serves `app/favicon.svg` automatically as a site icon; SVG emoji can be represented with a centered `<text>` element and emoji-capable system font fallbacks.
 - Keep UI colors as semantic Tailwind v4 theme tokens in `app/globals.css` (for example, `surface-hover`, `text-muted`, and `border-subtle`) rather than using palette-number utility classes directly.
 - Homepage linked articles use `app/components/Article.tsx`; include a numeric `year` prop for each entry so publication years appear alongside the source.
+- Use Bun's built-in linter through the `bun lint` package script; ESLint dependencies and config are not part of this project.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

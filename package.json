@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "bun lint"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -30,8 +30,6 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "baseline-browser-mapping": "^2.11.44",
-    "eslint": "^10.17.0",
-    "eslint-config-next": "16.5.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2"
   }
