@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono } from "next/font/google";
+import { Geist, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+
+const geistSans = Geist({
+  variable: "--font-geist-sans",
+  subsets: ["latin"],
+});
 
 const jbMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
@@ -20,7 +25,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${jbMono.className} antialiased text-text-primary bg-page`}>
+      <body
+        className={`${geistSans.variable} ${jbMono.className} antialiased text-text-primary bg-page`}
+      >
         {children}
       </body>
     </html>
