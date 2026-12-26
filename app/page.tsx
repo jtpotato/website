@@ -73,16 +73,19 @@ export default function Home() {
           <Article
             title="Introducing the team representing Australia at the 2024 International Earth Science Olympiad!"
             author="Australian Science Innovations"
+            year={2024}
             link="https://asi.edu.au/australian-team-2024-international-earth-science-olympiad/"
           />
           <Article
             title="JMSS are the champions at SIMC 2024"
             author="John Monash Science School"
+            year={2024}
             link="https://jmss.vic.edu.au/news/in-the-media/jmss-are-the-champions-at-simc-2024/"
           />
           <Article
             title="Glendal Primary School students program robotic guinea pig to help domestic violence survivors"
             author="Herald Sun"
+            year={2024}
             link="https://www.heraldsun.com.au/leader/east/glendal-primary-school-students-program-robotic-guinea-pig-to-help-domestic-violence-survivors/news-story/90735dd3cf6857936225e83629e4943c"
           />
         </div>
