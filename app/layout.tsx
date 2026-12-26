@@ -26,7 +26,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${jbMono.className} antialiased text-text-primary bg-page`}
+        className={`${geistSans.variable} ${jbMono.variable} ${jbMono.className} antialiased text-text-primary bg-page`}
       >
         {children}
       </body>
