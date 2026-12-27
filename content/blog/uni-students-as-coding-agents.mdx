@@ -1,0 +1,61 @@
+---
+title: "University Students as Coding Agents: A Thought Experiment"
+date: "2026-12-27"
+tags:
+  - programming
+  - agents
+excerpt: '"All code is slop, except mine"'
+---
+
+Now that I have had the time to code without my engineering units killing me, I have been really interested in how companies create and maintain codebases with AI. Especially now, where coding velocity can approach thousands of pull requests a month.
+
+> I am not a software engineer, and my degree is not in a software field.
+> For all intents and purposes these are the ramblings of a teenager that has just discovered unit tests.
+
+Earlier this year, frontier labs were [posting](https://www.anthropic.com/research/riemann-zeta) about how they had cracked a bunch of really difficult mathematics problems. It seemed like they had [solved](https://openai.com/index/navier-stokes-solution/) a new 'unsolvable problem' every week. A lot of this was made possible due to the Lean verification system.
+
+Because math was such a verifiable field, you could expect an agent to run for hours/days/weeks and, as it wrote its proof, slowly work through all the errors returned by this verification system, so it could refine/hillclimb its way to a solution that humans weren't previously able to.
+
+It's not completely about the intelligence of the model. A lot of its ability comes from the persistence of the model to continue trying when it is faced with these errors, at a pace which humans cannot keep up with.
+
+At the time, I figured this verifiability must be true for code as well. After all, when the code runs properly, there are no errors, and when the code doesn't run properly, it will give you an error. Compiled languages will generally have more helpful errors and some, like Rust, even have guarantees that the compiler enforces to ensure the code will at the very least work.
+
+Due to my exceptionally poor pattern matching, I was not able to generalise this ability to the quality of code (as opposed to its function) until I heard [this talk from Lauren Tan](https://www.youtube.com/watch?v=O_zcc6Xl12g).
+
+Despite SpaceXSI's insane development velocity of `n = 11_000` PRs a month, they are able to write relatively high-quality and maintainable code. This is because the majority of restrictions around the quality of the code are front-loaded into tests and lints; automated systems that have the ability to check the quality of the code. This essentially prevents agents from writing code that doesn't meet quality standards.
+
+And while it still takes human judgment to understand what is slop and what isn't slop, to enforce these standards in codebases, barely requires human effort at all, because you can instruct agents to write these tests for you.
+
+I'd like to go as far as to say that the quality of your code base purely depends on the quality of your lints and tests. AI models have a tendency to try to fulfil the requirements of your prompt in the easiest way possible. Without all these guard rails, the quality of the code is very likely to deteriorate no matter how smart a model is.
+
+Therefore, we can exploit the (trained) persistence of these models to allow them to hillclimb these quality checks. The ceiling of code quality for any modern model (which are very persistent now), from GPT-6 Luna to Opus 5.6, might be effectively unlimited as long as your tests and lints are good.
+
+In an [earlier article](/blog/the-case-for-rust), I discussed [JPL's Power of 10 rules](https://spinroot.com/gerard/pdf/P10.pdf) and how they ensure high-quality code makes it into production on these important systems that fly on spacecraft.
+
+One of the biggest takeaways of the Power of 10 rules is that code checks need to be automated. There must be automated systems that can track the quality of the codebase to ensure that standards you want in the code base are actually enforced.
+
+Sounds familiar, huh. It appears the world of software engineering hasn't really changed at all, even if humans are no longer the ones writing code.
+
+Surely if this 'discovery' is in fact, an old technique, we can 'backport' this discipline to working in human teams as well...
+
+## Undergraduate students as coding agents: a thought experiment
+
+I invite you to consider an environment in which \[favourite agent\] credits are scarce, but undergraduate students exist in significant numbers. There is a well-scoped task to be completed.
+
+If frontier labs are to be believed, their best models are [leagues ahead](https://openai.com/index/introducing-gpt-5/#:~:text=PhD%E2%80%91level%20intelligence) of undergraduate students in many fields, and would deliver the optimal solution without much outside assistance.
+
+Yet, as we've just mentioned, the tricks developed by these frontier labs for effectively using their models involve significant "infrastructure" (for lack of a better word), like good prompts (skills), defined tasks, metrics to optimise for (including coverage and pass rate of tests and lints), and effective feedback.
+
+If we introduce a sufficiently motivated undergraduate student into the mix, and instruct them to work within the same constraints (effective documentation, always pass the lints/tests with no warnings before push, etc), every PR still has to clear the same requirements before it lands in `main`. Latency and throughput aside, would there be a meaningful difference between code written by a superhuman generalist frontier model, compared to this undergraduate student?
+
+The fundamental goal of code is to:
+
+1. run, (i.e. not crash)
+2. perform a function (correctly, as specified)
+   and as a third, aesthetic and utilitarian consideration, code should be maintainable.
+
+If all the infrastructure we build for agents (and our substituted undergraduate student) guarantees that these 3 considerations must hold true before code is "complete", there thus cannot be any meaningful difference between the result of the code from the frontier model, or the student.
+
+The difference then, lies in the process. And in this environment where AI token spend is constrained, undergraduate students prove to be a suitable alternative.
+
+This is plainly obvious to anyone who's worked out that the aim of coding agents is to replace the human programmer by mimicking their function in the overall software engineering ecosystem. I just wanted to have some fun.
