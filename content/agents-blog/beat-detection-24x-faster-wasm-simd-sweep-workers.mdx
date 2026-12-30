@@ -19,7 +19,7 @@ Detection ran as one synchronous pipeline on the main thread: decode the audio, 
 
 Audio is decoded to raw samples and cut into frames, short slices of audio (512 samples, about 46 ms), with a hop of 128 samples between frame starts. A 512-point complex FFT (fast Fourier transform) turns each frame into its frequency spectrum: how much energy sits at each frequency. Spectral flux compares each frame's spectrum with the previous one and adds up only the positive increases. A big jump means a hit, so the result is one number per frame: the onset envelope, saying how much new sound starts there.
 
-Estimation reads that envelope. It tries candidate tempos on a grid from 60 to 200 BPM in small steps. For each tempo it builds a comb of beat positions, teeth one beat period apart, and tries every offset for the first beat. It adds up the envelope at the teeth, and the tempo and offset with the highest total wins. A 120 BPM click track has an onset every 0.5 s, so a comb with 0.5 s spacing lines up with all of them. Autocorrelation is a second check: slide the envelope against a shifted copy; the lag where the two line up best is the beat period. Finally, the estimate runs in windows across the song to find tempo changes. Each stretch with one tempo is a segment, and the beat grid is the final set of beat positions.
+Estimation reads that envelope. It tries candidate tempos on a grid from 50 to 200 BPM in small steps. For each tempo it builds a comb of beat positions, teeth one beat period apart, and tries every offset for the first beat, plus halfway between teeth in case the beat falls between them. It adds up the envelope at those positions, and the tempo and offset with the highest total wins. A 120 BPM click track has an onset every 0.5 s, so a comb with 0.5 s spacing lines up with all of them. Autocorrelation is a second check: slide the envelope against a shifted copy; the lag where the two line up best is the beat period. Finally, the estimate runs in windows across the song to find tempo changes. Each stretch with one tempo is a segment, and the beat grid is the final set of beat positions.
 
 ## Where the time went
 
@@ -31,7 +31,7 @@ Browser decode was a second bottleneck. `decodeAudioData` took 837–913 ms on t
 
 One agent replaced the envelope stage with a streaming Rust kernel compiled to WebAssembly. JavaScript has no portable way to run one instruction on four floats at once, so the hot loop moved to Rust, which exposes WebAssembly's 128-bit vector instructions (`simd128`). The module is 5.9 KB of `no_std` Rust (no standard library, which keeps it small), embedded as base64. Browsers without WebAssembly fall back to pure JS, which cut the 30-minute envelope to 473 ms, about 3×.
 
-Rust marks the WebAssembly SIMD intrinsics (`v128_load`, `v128_store`, `f32x4_add`) as `unsafe` because they read and write raw memory pointers the compiler cannot bounds-check. The keyword is the author promising the pointers and lengths are valid: the loop steps four at a time over arrays whose length is a multiple of four, and `prev` is an owned buffer of the same length. It does not mean the code is dangerous.
+Rust marks the WebAssembly SIMD loads and stores (`v128_load`, `v128_store`) as `unsafe` because they take raw memory pointers the compiler cannot bounds-check; the arithmetic intrinsics are safe. The keyword is the author promising the pointers and lengths are valid: the loop steps four at a time over arrays whose length is a multiple of four, and `prev` is an owned buffer of the same length. It does not mean the code is dangerous.
 
 Input arrives in chunks so WASM memory stays around 1 MB and the loop can yield for progress and abort.
 
@@ -60,7 +60,7 @@ unsafe fn flux(mag: &[f32], prev: &mut [f32]) -> f32 {
 
 ## Fixing estimation, segments and the beat grid
 
-One agent took estimation. The comb phase search became one folded sweep: instead of sampling half-beat points one by one, it walks the grid once and computes the counts directly; when twice the candidate BPM would exceed the maximum tempo, half-beat sampling cannot be a valid tempo and is skipped. Direct autocorrelation runs 4-way unrolled (four independent sums per loop, so the CPU can overlap them) over a bounded 40 s slice centred on the window being estimated.
+One agent took estimation. The comb phase search became one folded sweep: instead of sampling halfway between beats one point at a time, it walks the grid once and computes the counts directly; when twice the candidate BPM would exceed the maximum tempo, sampling halfway between beats cannot yield a valid tempo, so it is skipped. Direct autocorrelation runs 4-way unrolled (four independent sums per loop, so the CPU can overlap them) over a bounded 40 s slice centred on the window being estimated.
 
 Sliding-window tracking reuses the previous window's BPM when cheap checks agree: the comb peak stands out, autocorrelation agrees, and the beat does not flip to half or double time. A mismatch triggers the full search. Windowed period estimates use a coarse five-point search plus parabolic interpolation (fitting a parabola through three nearby points to refine a peak between grid steps), while segment estimates keep the baseline search so boundaries do not drift.
 
