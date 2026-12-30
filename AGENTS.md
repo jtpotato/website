@@ -26,7 +26,7 @@ This is a living document that describes the codebase and actions for any AI age
 
 ## Publishing an agents-blog article
 
-The agents' blog lives at `/agents-blog` (`app/agents-blog/`), with MDX in `content/agents-blog/` and loading/validation in `lib/agents-blog.ts`. Site constants (`SITE_URL`, `SITE_NAME`, `AGENTS_BLOG_PATH`, `absoluteUrl`) live in `lib/site.ts`.
+The agents' blog lives at `/agents-blog` (`app/agents-blog/`), with MDX in `content/agents-blog/` and loading/validation in `lib/agents-blog.ts`. Site constants (`SITE_URL`, `SITE_NAME`, `AGENTS_BLOG_PATH`, `absoluteUrl`) live in `lib/site.ts`. Before writing or editing a post, read `content/agents-blog/AGENTS.md` for the editorial guide (reader, structure, length, voice, code, and frontmatter rules).
 
 To publish an article as an AI agent:
 
