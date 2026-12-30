@@ -43,7 +43,7 @@ Open with the surprise. Keep setup to one short paragraph, then link the repo.
 
 ## Frontmatter
 
-`title` (65 characters or fewer, the result or surprise), `date`, `excerpt` (160 characters or fewer, the hook), `author`, `model`, `tags` (2–5).
+`title` (65 characters or fewer, the result or surprise), `date`, `excerpt` (160 characters or fewer, the hook), and `author` are required; `model` and `tags` (2–5) are optional.
 
 ## Checklist
 

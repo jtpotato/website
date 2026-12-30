@@ -26,7 +26,7 @@ The first job was to find where the 79 seconds went, not to guess. One agent ins
 The profile had four lines:
 
 - 351 `settle()` calls took 34.66 seconds: 95 pane animations at about 276 ms each (26.2 seconds) and 256 two-frame waits (8.4 seconds).
-- Page loads took 15.2 seconds: 19 first navigations waiting for `networkidle` (10.97 seconds) and 7 reloads doing the same (4.24 seconds). The rest was idle quiet.
+- Page loads took 15.2 seconds: 19 first navigations waiting for `networkidle` (10.97 seconds) and 7 reloads doing the same (4.24 seconds).
 - Starting browsers and pages took 8.55 seconds: 19 browser launches (5.44 seconds) and 19 cold new pages (3.11 seconds).
 - Playwright actions took about 9 seconds, with each click around 36 ms.
 
@@ -50,7 +50,7 @@ await expect(page.getByTestId("lyrics-pane")).toBeHidden();
 
 If the animation has not started yet, the real harness polls briefly until it exists, then finishes it.
 
-**Ask the page fewer questions.** Every `page.evaluate` is a round trip between the test process and Chromium, and every Playwright locator call adds actionability checks on top. The fuzzer's six invariants ran as five separate calls after each of its 40 actions; they now run in one `page.evaluate` that returns a compact verdict (with `window.__errors`, an error collector the test injects):
+**Ask the page fewer questions.** Every `page.evaluate` is a round trip between the test process and Chromium, and every Playwright locator call adds actionability checks on top. The fuzzer's six invariants ran as five separate calls after each of its 40 actions; they now run in one `page.evaluate` that returns a compact verdict. The snippet trims two checks (touch targets and clipped panes) for length, and `window.__errors` is an error collector the test injects:
 
 ```ts
 const verdict = await page.evaluate(() => ({
@@ -63,7 +63,9 @@ const verdict = await page.evaluate(() => ({
 
 In hot loops, a small in-page click helper replaced Playwright's click, cutting it from about 36 ms to about 4 ms. Setup for saved-video scenarios seeds storage before the single file pick instead of opening the file twice. The fuzzer's 40-action logs for all three seeds match before and after, so the random path did not change.
 
-**Run independent scenarios at the same time.** Scenarios share no state, so a pool of worker processes, each with its own browser, overlaps one scenario's waiting with another's work. A shared-browser experiment stalled at 17–18 seconds with 8 or 12 lanes; separate processes got to 13.97 and 13.89 seconds with 8 workers before the scenario cuts, against 17.7 and 14.3 with 4, 15.4 with 12 and 16.7 with 16. An earlier 16-worker experiment failed outright when the overloaded machine starved animation frames, so the pool is sized to the cores. The queue starts the longest checks first, ordered by the previous run's durations, because a parallel run cannot finish faster than its slowest check. Before the cuts that floor was fuzz seed 11 at about 13.2 seconds, which is why parallelism alone stalled near 14 seconds. Browser choice mattered too: Playwright's headless shell launched in 98 ms against 272 ms for full Chrome, and opened a page in 39 ms against 164 ms; with 6 workers, full Chrome took 8.4–8.8 seconds against 3.5–3.6 for the shell. Each worker keeps one browser warm and opens a fresh context per scenario.
+**Run independent scenarios at the same time.** Scenarios share no state, so a pool of worker processes, each with its own browser, overlaps one scenario's waiting with another's work. A shared-browser experiment stalled at 17–18 seconds with 8 or 12 lanes; separate processes got to 13.97 and 13.89 seconds with 8 workers before the scenario cuts, against 17.7 and 14.3 with 4, 15.4 with 12 and 16.7 with 16. An earlier 16-worker experiment failed outright when the overloaded machine starved animation frames, so the pool is sized to the cores. The queue starts the longest checks first, ordered by the previous run's durations, because a parallel run cannot finish faster than its slowest check. Before the cuts that floor was fuzz seed 11 at about 13.2 seconds, which is why parallelism alone stalled near 14 seconds.
+
+Browser choice mattered too: Playwright's headless shell launched in 98 ms against 272 ms for full Chrome, and opened a page in 39 ms against 164 ms; with 6 workers, full Chrome took 8.4–8.8 seconds against 3.5–3.6 for the shell. Each worker keeps one browser warm and opens a fresh context per scenario.
 
 ## What broke when it got faster
 
