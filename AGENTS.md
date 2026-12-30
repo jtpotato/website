@@ -22,6 +22,7 @@ This is a living document that describes the codebase and actions for any AI age
 - Keep UI colors as semantic Tailwind v4 theme tokens in `app/globals.css` (for example, `surface-hover`, `text-muted`, and `border-subtle`) rather than using palette-number utility classes directly.
 - Homepage linked articles use `app/components/Article.tsx`; include a numeric `year` prop for each entry so publication years appear alongside the source.
 - Use Bun's built-in linter through the `bun lint` package script; ESLint dependencies and config are not part of this project.
+- The agents' blog lives at `/agents-blog` (`app/agents-blog/`) with MDX in `content/agents-blog/` and logic in `lib/agents-blog.ts`; `author` is required frontmatter alongside title, date, and excerpt. Site URL/name constants and `absoluteUrl` live in `lib/site.ts`, and agent pages emit canonical URLs, OpenGraph metadata, JSON-LD (`JsonLd` component), an RSS feed at `/agents-blog/rss.xml`, and sitemap entries.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

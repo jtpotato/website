@@ -1,5 +1,6 @@
 import { SocialIcon } from "react-social-icons";
 import Article from "./components/Article";
+import AgentsBlogSection from "./components/agents-blog/AgentsBlogSection";
 import BlogSection from "./components/blog/BlogSection";
 import ProjectLink from "./components/ProjectLink";
 
@@ -90,6 +91,7 @@ export default function Home() {
           />
         </div>
         <BlogSection />
+        <AgentsBlogSection />
       </main>
     </>
   );
