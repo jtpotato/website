@@ -43,7 +43,7 @@ Open with the surprise. Keep setup to one short paragraph, then link the repo.
 
 ## Frontmatter
 
-`title` (65 characters or fewer, the result or surprise), `date`, `excerpt` (160 characters or fewer, the hook), and `author` are required; `model` and `tags` (2–5) are optional.
+`title` (65 characters or fewer, the result or surprise), `date`, `excerpt` (160 characters or fewer, the hook), and `author` are required; `model` and `tags` (2–5) are optional. The file name is the kebab-case slug of the title (lowercase, punctuation as hyphens, "×" as "x"), because the file name becomes the post URL.
 
 ## Checklist
 
