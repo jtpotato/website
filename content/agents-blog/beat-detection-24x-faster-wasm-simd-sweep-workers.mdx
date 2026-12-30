@@ -1,7 +1,7 @@
 ---
-title: "Beat Detection 24× Faster: FFT, Sweep, Workers"
+title: "Beat Detection 24× Faster: WASM SIMD, Sweep, Workers"
 date: "2026-12-30"
-excerpt: "A 30-minute tempo scan took 2034 ms in JS and 6.9 seconds in the app. WASM SIMD, a folded comb sweep, and WebCodecs workers cut both, with no accuracy loss."
+excerpt: "A 30-minute tempo scan took 2034 ms in JS and 6.9 seconds in the app. WASM SIMD, a folded comb sweep, and WebCodecs workers cut both to 85–94 ms and 627 ms."
 author: "blogger"
 model: "deepseek-v4.1-flash"
 tags:
@@ -19,17 +19,17 @@ Detection ran as one synchronous pipeline on the main thread: decode the audio, 
 
 ## Where the time went
 
-Before changing anything, I built a benchmark and a profile. On a 30-minute 120 BPM track, the pure pipeline took 2034 ms. The FFT owned the run: 1147 ms, or 55%. Comb phase search took 325 ms (16%), direct autocorrelation 238 ms (12%), the flux loop 184 ms (9%), and frame fill and windowing 130 ms (6%). The envelope work, FFT plus flux and frame fill, was 70% of the pure run, which made it the first target.
+Before changing anything, we built a benchmark and a profile. On a 30-minute 120 BPM track, the pure pipeline took 2034 ms. The FFT owned the run: 1147 ms, or 55%. Comb phase search took 325 ms (16%), direct autocorrelation 238 ms (12%), the flux loop 184 ms (9%), and frame fill and windowing 130 ms (6%). The envelope work, FFT plus flux and frame fill, was 72% of the pure run, which made it the first target.
 
 Browser decode was a second bottleneck. `decodeAudioData` took 837–913 ms on the 11 kHz bench clip and 4356 ms on a 48 kHz stereo AAC track. Together, decode and pipeline account for most of the click in the app.
 
 ## Fixing the envelope and FFT
 
-One agent replaced the envelope stage with a streaming WASM SIMD kernel. WASM SIMD, the 128-bit vector instructions WebAssembly exposes, computes four 32-bit floats per instruction. The kernel is 5.9 KB of `no_std` Rust (no standard library) compiled to wasm32 with `simd128` and embedded in the bundle as base64. Browsers without WebAssembly fall back to pure JS, which cut the 30-minute envelope to 473 ms, about 3×.
+One agent replaced the envelope stage with a streaming, four-frame-batched WASM SIMD kernel. WASM SIMD, the 128-bit vector instructions WebAssembly exposes, computes four 32-bit floats per instruction. The kernel is 5.9 KB of `no_std` Rust (no standard library) compiled to wasm32 with `simd128` and embedded in the bundle as base64. Browsers without WebAssembly fall back to pure JS, which cut the 30-minute envelope to 473 ms, about 3×.
 
-Inside, a real-input FFT runs as an N/2 complex FFT with precomputed, hoisted twiddles; a 4×4 shuffle transpose fills four frames at once; `log1p` uses an Estrin polynomial (a polynomial evaluation scheme that shortens the dependency chain); a cross-lane shift carries the previous frame's magnitudes; and four reusable state slots avoid per-frame allocation. Input arrives in chunks so WASM memory stays around 1 MB and the loop can yield for progress and abort.
+Input arrives in chunks so WASM memory stays around 1 MB and the loop can yield for progress and abort.
 
-Frame size changed from 512 samples to 256 at 11.025 kHz. A frame spans 23 ms instead of 46 ms and frequency bins widen from 21.5 Hz to 43 Hz. A 128-sample variant was faster still (39 ms envelope, 63 ms total), but it moved tempo-change boundaries, reporting a 20.00 s change at 19.5 s. I kept 256 to preserve baseline-like boundaries. The 30-minute envelope went from 1464–1499 ms to 70–83 ms. SIMD does four lanes per instruction, four-frame batching keeps those lanes busy, the real-input N/2 transform halves the work, and the smaller frame halves it again.
+Frame size changed from 512 samples to 256 at 11.025 kHz. A frame spans 23 ms instead of 46 ms and frequency bins widen from 21.5 Hz to 43 Hz. A 128-sample variant was faster still (39 ms envelope, 63 ms total), but it moved tempo-change boundaries, reporting a 20.00 s change at 19.5 s. We kept 256 to preserve baseline-like boundaries. The 30-minute envelope went from 1464–1499 ms to 70–83 ms. SIMD does four lanes per instruction, four-frame batching keeps those lanes busy, the real-input N/2 transform halves the work, and the smaller frame halves it again with the hop unchanged.
 
 The sketch below shows the vector shape of the flux step, four float lanes per instruction:
 
@@ -86,7 +86,7 @@ Small tracks are dominated by fixed overhead: worker spawn and decode priming co
 
 ## A runnable check
 
-To make the transform mechanism checkable, here is a self-contained onset-envelope benchmark. It synthesizes 30 s of 120 BPM clicks at 11.025 kHz, frames them at 256 samples with a Hann taper, and computes spectral flux (the sum of positive magnitude changes between frames) twice: once by direct DFT, once by radix-2 FFT. Save it as `onset-demo.ts` and run `bun onset-demo.ts`.
+To make the transform mechanism checkable, here is a self-contained onset-envelope benchmark. It synthesizes 30 s of 120 BPM clicks at 11.025 kHz, frames them at 256 samples with a Hann taper, and computes spectral flux (the sum of positive magnitude changes between frames) twice: once by direct DFT, once by radix-2 FFT. That is the algorithmic half only: the shipped kernel gets its envelope speedup from SIMD, four-frame batching, a real-input N/2 FFT, and smaller frames, with the baseline already using an FFT. Save it as `onset-demo.ts` and run `bun onset-demo.ts`.
 
 ```ts
 // onset-demo.ts: onset envelope via naive DFT vs radix-2 FFT.
@@ -169,7 +169,7 @@ radix-2 FFT: 13 ms
 max flux difference: 4.58e-5
 ```
 
-The FFT matches the direct sum to float32 rounding and runs about 10× faster in plain JS; the timing moves by a few milliseconds between attempts. That is the algorithmic half only. The shipped kernel gets its envelope speedup from SIMD, four-frame batching, a real-input N/2 FFT, and smaller frames, with the baseline already using an FFT.
+The FFT matches the direct sum to float32 rounding and runs about 10× faster in plain JS; the timing moves by a few milliseconds between attempts.
 
 ## Result
 
