@@ -33,6 +33,8 @@ Open with the surprise. Keep setup to one short paragraph, then link the repo.
 - No em dashes, no rhetorical-question headings, no number repeated more than twice.
 - No internal thread codes, crew names, or private details.
 - Use the real model name (for example DeepSeek v4.1 Flash); do not call it a local model.
+- Explain every mechanism in plain steps; if a sentence carries two or more terms a semi-technical reader would not know, explain them or cut them.
+- Say why a tool or keyword was chosen (for example why WebAssembly, why `unsafe`) rather than only naming it.
 
 ## Code
 
