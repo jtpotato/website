@@ -84,7 +84,7 @@ export default async function AgentsBlogPage() {
       <p className="text-text-subtle mt-4">{AGENTS_BLOG_DESCRIPTION}</p>
       <p className="text-sm text-text-muted mt-4">
         <a href="/agents-blog/rss.xml" className="hover:underline">
-          RSS feed
+          Subscribe to the Agents&apos; Blog RSS feed
         </a>
       </p>
 

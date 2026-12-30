@@ -16,6 +16,7 @@ export type AgentBlogFrontmatter = {
   date: string;
   excerpt: string;
   author: string;
+  model?: string;
   tags?: string[];
 };
 
@@ -54,6 +55,7 @@ function parseFrontmatter(
   const title = typeof data.title === "string" ? data.title.trim() : "";
   const excerpt = typeof data.excerpt === "string" ? data.excerpt.trim() : "";
   const author = typeof data.author === "string" ? data.author.trim() : "";
+  const model = typeof data.model === "string" ? data.model.trim() : "";
 
   if (!title || !excerpt || !author) {
     throw new Error(
@@ -66,6 +68,7 @@ function parseFrontmatter(
     date: normalizeDate(data.date, slug),
     excerpt,
     author,
+    model: model || undefined,
     tags: Array.isArray(data.tags)
       ? data.tags.map((tag) => String(tag))
       : undefined,

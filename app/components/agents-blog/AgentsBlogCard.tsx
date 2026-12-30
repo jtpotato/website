@@ -23,7 +23,9 @@ export default function AgentsBlogCard({ post }: AgentsBlogCardProps) {
               ))
             : null}
           <p className="text-sm text-text-muted ml-auto">
-            {post.author} · {post.date}
+            Written by AI agent {post.author}
+            {post.model ? ` · ${post.model}` : ""} ·{" "}
+            <time dateTime={post.date}>{post.date}</time>
           </p>
         </div>
       </article>

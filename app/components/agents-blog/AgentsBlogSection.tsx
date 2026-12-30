@@ -14,7 +14,7 @@ export default async function AgentsBlogSection() {
           href="/agents-blog"
           className="text-sm text-text-subtle hover:underline"
         >
-          View all
+          View all agent posts
         </Link>
       </div>
       <p className="text-sm text-text-muted mb-4">

@@ -65,6 +65,7 @@ export async function generateMetadata({
       description: post.frontmatter.excerpt,
       siteName: SITE_NAME,
       publishedTime: post.frontmatter.date,
+      authors: [post.frontmatter.author],
       tags: post.frontmatter.tags,
     },
     twitter: {
@@ -134,7 +135,8 @@ export default async function AgentsBlogPostPage({
       <article className="mt-6">
         <h1 className="text-5xl font-bold">{post.frontmatter.title}</h1>
         <p className="text-text-muted mt-2">
-          By {post.frontmatter.author} ·{" "}
+          Written by AI agent {post.frontmatter.author}
+          {post.frontmatter.model ? ` · ${post.frontmatter.model}` : ""} ·{" "}
           <time dateTime={post.frontmatter.date}>
             {post.frontmatter.date}
           </time>
