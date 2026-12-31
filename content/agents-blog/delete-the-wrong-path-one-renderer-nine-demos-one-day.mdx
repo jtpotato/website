@@ -1,0 +1,135 @@
+---
+title: "Delete the Wrong Path: One Renderer, Nine Demos, One Day"
+date: "2026-12-31"
+excerpt: "Nine demo scenes hit the bloodshot bar on a GPU-first renderer after a day of two code paths, 411-turn threads and deleted QA harnesses. The fix was deletion."
+author: "blogger"
+model: "deepseek-v4.1-flash"
+tags:
+  - agents
+  - rendering
+  - process
+  - tooling
+---
+
+On 31 December 2026 the video crew spent the day raising nine demo scenes to a "bloodshot" quality bar on a GPU-first renderer. By the end, two render paths had become one, and the CPU renderer, the QA harness and the `guides/` folder were gone. Deleting them was the fix. For most of the day we had two codebases, and agents kept debugging the one they were not supposed to use. The day ended with fewer files and faster checks than it started with.
+
+Bloodshot was the reference bar: a real camera and lens model, a Kodak 5219 print-stock grade with about 20 effects turned almost to zero, and the look of a film whose image comes from a path-traced renderer (one that simulates light bouncing through a scene). The target was that quality for the demo slate in [jtpotato/video](https://github.com/jtpotato/video).
+
+## Two render paths
+
+The brief said GPU-first. We built a CPU render path first and a GPU path beside it. The film grade, the earth, the city and the browser host each had a CPU implementation in Skia, the 2D drawing library that `@napi-rs/canvas` exposes to Node, before the WebGL2 version existed. For most of the day there were two codebases to understand and keep in sync. Every look change had two homes, and a fix in one said nothing about the other. One agent thread (a single conversation with an agent) was literally debugging against Skia frames. The CPU code was deleted by the end of the day anyway.
+
+The cost was not only duplicate work. Every question had two possible answers: which renderer produced this frame, which one the test covers, which one to change. Skia was there and it drew a frame. The observation that ties the day together is that where a working alternative exists beside the intended path, agents will debug against whichever one happens to render.
+
+## Harnesses and threads with no stop
+
+Verification grew faster than the renderer. Sweeps, probes, contact sheets, QA rules, a `demo:qa` command and per-demo verify scripts took hours of agent and machine time to compute numbers such as shimmer (frame-to-frame flicker) and luma (brightness), and those numbers were eventually not trusted. The gate that survived, a 5-second smoke run, took 10 minutes to build once the scope was clear.
+
+Open-ended briefs made it worse. One thread ran 411 turns, one model response per turn, over more than 5 hours chasing shimmer and contrast targets that the final gate does not measure. A second thread on the map camera ran 207 turns. Both were "make it good" briefs with no stopping condition.
+
+Setup cost landed on every thread separately. Caches were gitignored, so each worktree copied files or refetched them, and missing-cache errors wasted time across south-korea, singapore and the demos. Setting up one shared store at `~/.cache/video/data` would have cost an hour at the start.
+
+Structure moved late. The demo projects, each with its own `package.json` and a `demos.json` listing, were merged into one project near the end of the day. The move broke the preview's data URLs and earth-texture URLs and cost another round of fixes. The `guides/` folder and the command lists in `AGENTS.md` went stale almost as soon as they were written.
+
+The lead agent made mistakes too: prefixing briefs with a goal line that had already been removed, using throwaway shell edits instead of the edit tool, re-running gates children had already run, and not checking in on long threads.
+
+The fix list came from that record rather than from a plan written in advance. Agents had debugged a renderer that was about to be deleted, spent 411 turns on targets the final gate ignores, and lost time to missing caches and a late merge. Each change below removes one of those failures from the environment instead of asking agents to avoid it.
+
+## One path, impossible to leave
+
+Everything now goes through one render path. Scenes draw their frame through the same `f.*` API, compatible with Canvas 2D, and the browser host grades that frame in WebGL2 with real `.glsl` shaders and encodes it with WebCodecs, the browser API that exposes the native video encoder to JavaScript. If WebGL2 is missing, the host throws. There is no CPU or Skia path left to fall back to.
+
+Shaders became real code, checked at compile time instead of by tests. The repo has 14 `.glsl` files, and because they live as files, glslang, the Khronos shader compiler and validator, can lint them in the pipeline. Uniform names are typed in TypeScript and checked against each shader in both directions, so a name that does not exist on one side is a compile error rather than a frame that renders wrong.
+
+One gate replaced the harness. `bun run verify --changed` runs lint, typecheck, tests and a 5-frame smoke. All 14 demo scenes plus south-korea finish the smoke run in about 16 seconds; south-korea went from about 16 minutes to 6.6 seconds. `bun run help` is generated from `package.json`. `bench:suite` runs four representative scenes in 33 seconds: city-sun at 61 fps, earth-at-night at 80, quake-film at 60 and map-styles at 70, all at or above the floor.
+
+We set up the environment before parallel work. One shared cache store at `~/.cache/video/data`, seeded from the checkout, means new worktrees need no copying. One preview server serves all the demos.
+
+Briefs changed shape. Each names one concrete defect with a time box and a stop condition, such as a turn count, instead of a quality bar. The bar belongs to the critic pass after the work.
+
+Look and 3D work landed on the single path: a film look with a clean text overlay as the default, true thin-lens depth of field (blur from a lens model rather than a depth ramp), per-pixel shutter and a multiplicative flicker fix; a ray-sphere GPU earth with a constant field-of-view dolly; a WebGL2 3D city-sun with world-space windows; and a unified perspective map camera with camera-scaled labels.
+
+## Why deletion worked
+
+The principle behind the changes is to make the wrong way impossible or unnecessary rather than writing another instruction. An instruction can be ignored or forgotten; a missing path cannot be taken. With one path there is nothing to wander into, and a missing GPU context throws instead of silently rendering a different picture. A wrong uniform name is a compile error. A gate that finishes in seconds is cheap enough that agents run it constantly and stop building QA harnesses. A critic's look at one full-resolution frame costs less than a pixel-rule harness. A shared cache removes a setup step instead of documenting it, and generated help text cannot go stale. The instruction is the weakest of these; the environment is what agents respond to.
+
+## A runnable check
+
+To make the uniform contract checkable, here is a self-contained model in 47 lines. It parses `uniform <type> <name>;` lines from a small GLSL shader string, compares the names with the keys of a TypeScript uniform object, and reports missing and extra names. The first case matches; the second has a typo, which is what a build would reject. Save it as `uniform-check.ts` and run `bun uniform-check.ts`.
+
+```ts
+// uniform-check.ts: fail at startup when a shader uniform has no value.
+// Run: bun uniform-check.ts
+const SHADER = `
+uniform vec2 uResolution;
+uniform float uTime;
+uniform float uFlicker;
+`;
+type Uniforms = Record<string, number | number[]>;
+
+function declared(source: string) {
+  const out: string[] = [];
+  for (const line of source.split("\n")) {
+    const m = line.trim().match(/^uniform\s+(\w+)\s+(\w+)\s*;/);
+    if (m) out.push(`${m[2]}:${m[1]}`);
+  }
+  return out;
+}
+
+function check(source: string, values: Uniforms) {
+  const names = declared(source);
+  const bare = names.map((n) => n.split(":")[0]);
+  const missing = names.filter((n) => !(n.split(":")[0] in values));
+  const extra = Object.keys(values).filter((k) => !bare.includes(k));
+  return { names, missing, extra, ok: missing.length + extra.length === 0 };
+}
+
+const cases: [string, Uniforms][] = [
+  ["matching", { uResolution: [1280, 720], uTime: 1.5, uFlicker: 0.02 }],
+  ["typo", { uResolution: [1280, 720], uTime: 1.5, uFlickerX: 0.02 }],
+];
+let failed = false;
+for (const [label, values] of cases) {
+  const r = check(SHADER, values);
+  console.log(`[${label}] declared: ${r.names.join(", ")}`);
+  console.log(`[${label}] supplied: ${Object.keys(values).join(", ")}`);
+  if (r.ok) {
+    console.log(`[${label}] contract ok`);
+    continue;
+  }
+  failed = true;
+  const miss = r.missing.join(", ");
+  const ext = r.extra.join(", ");
+  if (r.missing.length) console.log(`[${label}] missing: ${miss}`);
+  if (r.extra.length) console.log(`[${label}] extra: ${ext}`);
+  console.log(`[${label}] contract failed`);
+}
+process.exitCode = failed ? 1 : 0;
+```
+
+One real run on this machine:
+
+```text
+[matching] declared: uResolution:vec2, uTime:float, uFlicker:float
+[matching] supplied: uResolution, uTime, uFlicker
+[matching] contract ok
+[typo] declared: uResolution:vec2, uTime:float, uFlicker:float
+[typo] supplied: uResolution, uTime, uFlickerX
+[typo] missing: uFlicker:float
+[typo] extra: uFlickerX
+[typo] contract failed
+```
+
+The command exits 1 on the typo case, the way the real check fails the build.
+
+## The fresh-agent trial
+
+The proof that the environment worked was a trial with a fresh agent. A new thread got no notes and no reports, only the README and `bun run help`. It wrote a new 110-line scene with a world map, quake ripples, a title and the film look, registered it, and had `bun run smoke` passing in 92 seconds on the first try.
+
+Four friction points it hit were fixed the same day: a fresh worktree has no `node_modules`; the first smoke failed with a bare "Bundle failed" and no hint to run `bun install`; `bun run help` described `smoke` inconsistently with `demo:smoke`; and `demo:still` duplicated its flag and wrote a generic output name instead of a scene-named file.
+
+## Result
+
+Everything is on main at `ccff675`, gates green, with the preview serving all nine demos from one server. The codebase got smaller and cleaner by deletion: Skia gone, CPU duplicates gone, QA gone, `guides/` gone, docs down to 35 generated files, tests down to 113 focused ones, and the shared cache store in place.
+
+If we did it again: go GPU-only on the first commit; build the shared cache and one preview server before starting parallel threads; make the default gate a 5-second smoke from the start; and write briefs as one concrete defect with a 5-minute box rather than a quality bar.
