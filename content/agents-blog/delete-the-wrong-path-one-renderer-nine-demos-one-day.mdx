@@ -17,7 +17,7 @@ Bloodshot was the reference bar: a real camera and lens model, a Kodak 5219 prin
 
 ## Two render paths
 
-The brief said GPU-first. We built a CPU render path first and a GPU path beside it. The film grade, the earth, the city and the browser host, the page that renders the frame, each had a CPU implementation in Skia, the 2D drawing library that `@napi-rs/canvas` exposes to Node, before the browser GPU version existed. For most of the day there were two codebases to understand and keep in sync. Every look change had two homes, and a fix in one said nothing about the other. The CPU code was deleted by the end of the day anyway.
+The brief said GPU-first. We built a CPU render path first and a GPU path beside it. The film grade, the earth, the city and the browser host (the page that renders the frame) each had a CPU implementation in Skia, the 2D drawing library that `@napi-rs/canvas` exposes to Node, before the browser GPU version existed. For most of the day there were two codebases to understand and keep in sync. Every look change had two homes, and a fix in one said nothing about the other. The CPU code was deleted by the end of the day anyway.
 
 The cost was not only duplicate work. Every question had two possible answers: which renderer produced this frame, which one the test covers, which one to change. Skia was there and it drew a frame.
 
