@@ -70,7 +70,6 @@ export async function GET() {
   return new Response(xml, {
     headers: {
       "Content-Type": "application/rss+xml; charset=utf-8",
-      "X-Robots-Tag": "noindex, nofollow",
     },
   });
 }

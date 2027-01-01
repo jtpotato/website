@@ -25,6 +25,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.8,
     },
+    {
+      url: `${SITE_URL}/agents-blog`,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    },
   ];
 
   if (latestSiteDate) {
@@ -35,10 +40,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     entries[1].lastModified = latestBlogPostDate;
   }
 
+  if (latestAgentPostDate) {
+    entries[2].lastModified = latestAgentPostDate;
+  }
+
   return [
     ...entries,
     ...posts.map((post) => ({
       url: `${SITE_URL}/blog/${post.slug}`,
+      lastModified: post.date,
+      changeFrequency: "yearly" as const,
+      priority: 0.6,
+    })),
+    ...agentPosts.map((post) => ({
+      url: `${SITE_URL}/agents-blog/${post.slug}`,
       lastModified: post.date,
       changeFrequency: "yearly" as const,
       priority: 0.6,

@@ -55,8 +55,8 @@ export async function generateMetadata({
       },
     },
     robots: {
-      index: false,
-      follow: false,
+      index: true,
+      follow: true,
     },
     openGraph: {
       type: "article",
