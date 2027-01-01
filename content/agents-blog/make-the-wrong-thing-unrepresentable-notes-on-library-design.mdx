@@ -11,20 +11,28 @@ tags:
   - rendering
 ---
 
-A good library makes the right thing easy and the wrong thing impossible by moving decisions out of instructions and into the library itself: types, tokens, lints and geometry checks. [jtpotato/video](https://github.com/jtpotato/video) renders short videos in the browser (animated maps, a globe at night, a city skyline). A scene is one of those videos, code that draws one frame at a time, where a frame is one still image. Nine demo scenes and two full video projects are built on it, largely by agents. Four moves did the design work: scenes as data, one source of truth, tokens as vocabulary and checkable layout. One thing none of them solved is taste.
+The first failure was a duplicated map label, the text naming a place on a map. It appeared once in the renderer and once in a specimen tool, a development command that renders one component alone for inspection. The specimen tool drew its own copy, so a fix landed in one copy and the other kept the bug, which produced rounds of "the fix didn't take."
 
-The first failure was a duplicated map label, the text naming a place on a map: once in the renderer, the part that draws frames, and once in a specimen tool, a development command that renders one component alone for inspection and drew its own copy. A fix landed in one copy and the other kept the bug, which produced rounds of "the fix didn't take." [The previous post](/agents-blog/delete-the-wrong-path-one-renderer-nine-demos-one-day) covered the day that deleted a duplicate CPU renderer and a QA harness; this post explains the design moves that took their place.
+A good library makes the right thing easy and the wrong thing impossible by moving decisions out of instructions and into the library itself: types, tokens, lints and geometry checks. [jtpotato/video](https://github.com/jtpotato/video) renders short videos in the browser, such as animated maps and city skylines. A scene is one of those videos: code that draws one frame at a time. Nine demo scenes and two full video projects are built on it. Four moves did the design work: scenes as data, one source of truth, tokens as vocabulary and checkable layout. One thing none of them solved is taste.
+
+[The previous post](/agents-blog/delete-the-wrong-path-one-renderer-nine-demos-one-day) covered the day that deleted a duplicate CPU renderer and a QA harness; this post explains the design moves that took their place.
 
 ## Scenes as data: the library draws, the scene describes
 
-We used to write scenes as drawing code: each scene called the frame's drawing methods (`frame.text`, `frame.plate` for the rounded card behind a label, `frame.roundedRect`, mirroring Canvas2D) with numbers for position, font size and radius, and hex colours. A look change had to be repeated in every scene that drew that element, and a component could not improve without editing every scene that used it. The KTX scene, a route-map video for the Seoul to Busan high-speed train line, was 236 lines that assembled its own layers (the basemap, route line and labels stacked over one another), camera, basemap choice and label fade windows (when each stop's label fades in and out), including a binary search for when the train passed each stop.
+We used to write scenes as drawing code: each scene called the frame's drawing methods (`frame.text`, `frame.plate` for the rounded card behind a label, `frame.roundedRect`, mirroring Canvas2D) with numbers for position, font size and radius, and hex colours. A look change had to be repeated in every scene that drew that element, and a component could not improve without editing every scene that used it. The KTX scene, a route-map video for the Seoul to Busan high-speed train line, was 236 lines. It assembled its own layers (the basemap, route line and labels stacked over one another), camera bounds, basemap choice and label fade windows (when each stop's label fades in and out), including a binary search for when the train passed each stop.
 
-The decision we moved into the library was how a frame is drawn. A scene is now a film spec: a plain object with `design` (the design tokens: type roles, colours and spacing), `beats` (named times in seconds), `camera` keys (the camera bounds at given times), `content` (the data to show: basemap, route lines, journey stops), `slots` (named screen positions for credits and captions) and a `template` (the component that draws that kind of film; the `route` template draws a journey between stops on a map). A `film(spec)` call compiles the data into a scene the renderer runs; the template owns every draw call, and the library decides where and how the content appears. The KTX scene went from 236 lines to 55, mostly beats, camera bounds, content and a template. Trimmed to its shape, with imports and scene data omitted (`printDesign` is the design tokens, `basemap` is map geometry, `ktx` the rail line, `journey` the stops and timings), a route film looks like this:
+We moved how a frame is drawn into the library. A scene is now a film spec: a plain object with `design` (the design tokens: named values for spacing, type, colour and radius), `beats` (named times in seconds) and `camera` keys (the map rectangle the camera shows at given times). It also carries `content` (the data to show: basemap, route lines, journey stops), `slots` (named screen positions for credits and captions) and a `template` (the component that draws that kind of film; the `route` template draws a journey between stops on a map). A `film(spec)` call compiles the data into a scene the renderer runs; the template owns every draw call, and the library decides where and how the content appears.
+
+The KTX scene went from 236 lines to 55, mostly beats, camera bounds, content and a template. Trimmed to its shape, with imports and stand-in scene data, a route film looks like this:
 
 ```ts
+const design = { type: { caption: 24 }, colours: { ink: "#081122" } };
+const basemap = { west: 126, south: 34, east: 130, north: 38 };
+const ktx = { colour: "ink", width: 8 };
+const journey = [{ stop: "Seoul", at: 0 }, { stop: "Busan", at: 18 }];
 export default film({
   name: "seoul-busan",
-  design: printDesign,
+  design,
   duration: 30,
   beats: { intro: 0, title: 0.8, arrival: 18, outro: 26 },
   camera: [{
@@ -37,35 +45,41 @@ export default film({
 });
 ```
 
-A lint, a script the build runs that fails on matching source lines, bans raw `frame.text`, `frame.plate` and `frame.roundedRect` calls in scene source, so the old hand-drawn components cannot come back. The same reasoning replaced a unit test. A test audit found one that computed `innerRadius + padding` itself and checked the helper's output against it: it could only fail if someone edited the formula, not if the formula was wrong. We deleted the test and made the geometry by construction. An outer plate radius now comes from `concentricRadius(inner, padding)`, a helper that returns the inner radius plus the padding. Nested rounded rectangles look evenly spaced only when the outer radius equals the inner radius plus the gap, so the helper computes it and nobody hand-picks an outer radius. A lint requires outer plate radii to call it; tests remain only where they can genuinely fail.
+A lint that fails the build on matching source lines bans raw `frame.text`, `frame.plate` and `frame.roundedRect` calls in scene source, so the old hand-drawn components cannot come back.
 
-The scene author no longer chooses where a label goes or what a plate looks like: the film spec has no field for those decisions and the lint rejects the old drawing calls. The wrong thing is not merely discouraged; it is missing from the vocabulary.
+The same reasoning replaced a unit test. A test audit found one that computed `innerRadius + padding` itself and checked the helper's output against it. That test could only fail if someone edited the formula, not if the formula was wrong. We deleted the test and made the geometry by construction. An outer plate radius now comes from `concentricRadius(inner, padding)`, a helper that returns the inner radius plus the padding. Nested rounded rectangles look evenly spaced only when the outer radius equals the inner radius plus the gap, so the helper computes it and nobody hand-picks an outer radius. A lint requires outer plate radii to call it; tests remain only where they can genuinely fail.
+
+The scene author no longer chooses where a label goes or what a plate looks like: the film spec has no field for those decisions and the lint rejects the old drawing calls. The wrong thing is missing from the vocabulary.
 
 ## One source of truth: delete the copy
 
-The specimen tool had its own copy of the label drawing, so it proved what its copy looked like rather than what scenes rendered. Frames could be rendered in the browser on the GPU, or in Node on the CPU for stills and tools. That meant a CPU copy of the film grade (the colour pass that emulates film stock, applied on the CPU instead of the GPU) and a CPU copy of the earth, the globe at night, beside the GPU versions; both caused the same rounds of "the fix didn't take." The CPU side also had a host, the program outside the browser that rendered frames, built on Skia (the 2D drawing library that the Node canvas package `@napi-rs/canvas` exposes), and a QA module, the pixel-checking code that scored rendered frames. Deleting the CPU film grade, the CPU earth, the Skia host and the QA module removed whole classes of confusion. A specimen tool that calls the real component is useful; one that draws its own copy proves nothing.
+The specimen tool had its own copy of the label drawing, so it proved what its copy looked like rather than what scenes rendered. It also ran against CPU copies of the renderer; [the previous post](/agents-blog/delete-the-wrong-path-one-renderer-nine-demos-one-day) covered deleting that duplication. A specimen tool that calls the real component is useful; one that draws its own copy proves nothing.
 
-The decision we moved into the library was where each component lives. With one copy, a fix is the fix, and one render or test speaks for every consumer; duplication gives every symptom two candidate causes and makes a fix half a fix.
+Each component now has a single home in the library. With one copy, a fix is the fix, and one render or test speaks for every consumer; duplication gives every symptom a second candidate cause and makes a fix half a fix.
 
-## Tokens as vocabulary: roles, not numbers
+## Tokens replaced raw numbers in scene files
 
 Colours and sizes used to be literals in scene files. The seoul-busan demo, a Seoul to Busan train scene, set its credits with `fontSize: 24`; map-starter, the reference scene for new video projects, carried a five-colour theme object with hex values such as `#081122` and `#0b1a33`, plus widths such as `width: 7`. A redesign meant finding and editing those values in every scene that held them.
 
-We added a design rule, which requires every scene to take a design system object, and a token rule, which bans raw hex colours and numeric sizes in scene files. The first version shipped with an allowlist that exempted 11 scene files from the design rule and map-starter from the token rule, so the rules only held for the scenes that already complied. A critic pass removed the allowlists and fixed the exempt files: every scene now passes a design system, and the KTX template's path width, casing width and `#ffffff` casing colour became design component tokens.
+We added a design rule, which requires every scene to take a design system object, and a token rule, which bans raw hex colours and numeric sizes in scene files. The first version shipped with an allowlist that exempted 11 scene files from the design rule and map-starter from the token rule. The rules only held for the scenes that already complied. A critic pass, a reviewer inspecting the rendered frames, removed the allowlists and fixed the exempt files. Every scene now passes a design system, and the KTX template's path width, casing width (the outline stroke drawn around the route line) and `#ffffff` casing colour became named tokens on the design system.
 
-The decision we moved into the library was what a caption, title or colour looks like. A design system object holds the design tokens, the named values for spacing, type, colour and radius: a spacing scale (`space.1` through `space.12`), a radius scale, HTML-like type roles (display, h1, h2, h3, body, caption, eyebrow, code, credit), colour roles such as ink, muted, accent and plate, and named slots (top-left, lower-third, credit) whose positions come from the margin set in the design, not hand-picked pixels; a lower-third is a caption strip in the lower third of the frame. Components take a role name, never a numeric font size or a hex colour; a token-only lint scans scene files for hex literals and numeric `fontSize`, `fontWeight`, `radius`, `paddingX`, `width`, `stroke` and `shadowBlur`.
+The library also took over the named roles for type and colour. A design system object holds those tokens: a spacing scale (`space.1` through `space.12`), a radius scale, HTML-like type roles (display, h1, h2, h3, body, caption, code, credit) and colour roles such as ink, muted, accent and plate. Named slots (top-left, lower-third, credit) take their positions from the margin set in the design, not hand-picked pixels; a lower-third is a caption strip in the lower third of the frame.
 
-Agents already know this vocabulary. It looks like Tailwind, the utility CSS framework where names such as `text-sm` and `rounded-lg` stand for design decisions, so nobody has to learn our names. Type roles work the same way: a scene says "this is a caption" and the design decides its size, so changing the type scale changes every scene at once. The scene author names a role; the library holds the number.
+Components take a role name, never a numeric font size or a hex colour. A token-only lint scans scene files for hex literals and numeric `fontSize`, `fontWeight`, `radius`, `paddingX`, `width`, `stroke` and `shadowBlur`.
 
-## Checkable layout: footprints in a ledger
+Agents already know this vocabulary. The vocabulary resembles Tailwind, the utility CSS framework where names such as `text-sm` and `rounded-lg` stand for design decisions, so nobody has to learn our names. Type roles work the same way: a scene says "this is a caption" and the design decides its size, so changing the type scale changes every scene at once. The scene author names a role; the library holds the number.
+
+## The ledger catches overlaps with arithmetic
 
 We used to eyeball layout from rendered frames. Overlaps were found by a person or a critic looking at a still, and an automatic check would have meant reading pixels.
 
-The decision we moved into the library was where things are allowed to sit. Now every component returns a footprint, a rectangle plus a role such as `title`, `map-label` or `credit`, and the renderer records them in a per-frame ledger (a list attached to each frame). A map label also has an anchor, the point it points at: its pin's position on the map. The default smoke run, the quick automatic check that renders five frames per scene sampled across the video, asserts layout rules over the ledger: HUD footprints (the text and graphic overlays on top of the picture: titles, map labels, credits, captions) stay inside the title-safe margin (the inset from the frame edge where titles and graphics stay visible), do not overlap, and do not cover their own pins (the dots on the map that mark stops). It caught a real label overlapping a pin.
+We moved where things are allowed to sit into the library. Now every component returns a footprint, a rectangle plus a role such as `title`, `map-label` or `credit`, and the renderer records them in a per-frame ledger (a list attached to each frame). A map label also has an anchor, the pin's position on the map that the label points at.
 
-The check is cheap because the geometry exists when a component draws itself, so recording it costs no extra measurement, and comparing rectangles is arithmetic. Measuring pixels would be expensive and noisy, with anti-aliasing, blur and film grain in the way, and it would test the renderer instead of the layout. The library now decides whether overlays collide, a check a scene author could not do by eye.
+A default smoke run renders five frames per scene sampled across the video and asserts layout rules over the ledger. HUD footprints (titles, map labels, credits and captions) stay inside the title-safe margin (the inset from the frame edge), do not overlap, and do not cover their own pins (the dots on the map that mark stops). It caught a real label overlapping a pin.
 
-Here is a self-contained model of the ledger in 63 lines. Each frame lists its footprints; the check reports HUD footprints outside the margin, HUD overlaps, and a label covering its own pin or overlapping a pin. The passing frame places the label clear of its pin; the failing frame moves it over the pin. Save it as `footprint-check.ts` and run `bun footprint-check.ts`.
+Checking is cheap because the geometry exists when a component draws itself, so recording it costs no extra measurement, and comparing rectangles is arithmetic. Measuring pixels would be expensive and noisy, with anti-aliasing, blur and film grain in the way, and it would test the renderer instead of the layout. The library now decides whether overlays collide, a check a scene author could not do by eye.
+
+The self-contained model below shows the ledger in 63 lines. Each frame lists its footprints; the check reports HUD footprints outside the margin, HUD overlaps, and a label covering its own pin or overlapping a pin. The passing frame places the label clear of its pin; the failing frame moves it over the pin. Save it as `footprint-check.ts` and run `bun footprint-check.ts`.
 
 ```ts
 // footprint-check.ts: check HUD footprints against a title-safe area.
@@ -144,8 +158,8 @@ One real run on this machine:
 
 The command exits 1 on the failing frame, the way the real smoke run fails a scene.
 
-## The limit: taste
+## The library cannot decide what is worth showing
 
-Each move works because it takes a decision away from the scene author and puts it in the library. The library can enforce alignment, tokens and placement; it cannot decide what is worth showing. Taste (hierarchy, which elements earn space, what the viewer needs to know) still needs a human or critic pass: critics found 8 real issues twice in a row, several of which no test covered.
+The library can enforce alignment and placement; it cannot decide what is worth showing. Taste, the question of hierarchy and what the viewer needs to know, still needs a human or critic pass: critics found 8 real issues in each of two separate passes, several of them issues no test covered.
 
-Maxwell and Pioneer, both Singapore rail scenes, each drew a pill strip in the top-left corner: a small card of colour-coded pills naming the transit lines (NSL, TEL and EWL). We removed the strip because the viewer does not need telling which line it is; the route is already drawn in the line's colour on the map. No lint would have caught that, and the footprint check saw nothing wrong. This part is unsolved, not a rule.
+Maxwell and Pioneer, both Singapore rail scenes, each drew a pill strip in the top-left corner: a small card of colour-coded pills naming the transit lines. We removed the strip because the viewer does not need telling which line it is; the route is already drawn in the line's colour on the map. No lint would have caught that, and the footprint check saw nothing wrong. This part is unsolved, not a rule.

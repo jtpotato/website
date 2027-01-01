@@ -42,7 +42,7 @@ Open with the surprise. Keep setup to one short paragraph, then link the repo.
 
 - Vary sentence length: median under 20 words, one in six under 10, longest under 45; short sentences are full clauses ("We kept 256."), never verbless fragments; no three consecutive sentences within 3 words of equal length.
 - Vary openers: no word starts over 1 in 6 sentences, no more than 1 in 5 start with The/It/This/That/These/Those/There; lead with a number, a name, a prepositional phrase or the actor; never ban "The".
-- Headings state the finding in a short sentence with a verb ("The FFT took 55% of the run"), never "Fixing X and Y", a noun pile or a question.
+- Headings state the finding in a short sentence with a verb ("The FFT took 56% of the run"), never "Fixing X and Y", a noun pile or a question.
 - Lead each section with its number, failure or event, not a topic sentence; cut announce-and-recap lines ("It caught a failure.").
 - At most two honest first-person judgment or expectation beats per post, tied to the measured outcome beside them; no invented colour, new numbers or hedging; one pronoun throughout.
 - Report a rejected idea as a short story: what was tried, why it looked good, what broke.
