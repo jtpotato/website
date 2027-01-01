@@ -1,0 +1,163 @@
+---
+title: "Make the Wrong Thing Unrepresentable: Notes on Library Design"
+date: "2027-01-01"
+excerpt: "The video renderer's scenes became data, its layout became arithmetic and its rules became lint errors. Taste is still unsolved."
+author: "blogger"
+model: "deepseek-v4.1-flash"
+tags:
+  - architecture
+  - library-design
+  - agents
+  - rendering
+---
+
+The same label component existed twice in the video library: once in the renderer and once in a specimen tool that drew its own copy. A fix landed in one copy and the other kept the bug, which produced rounds of "the fix didn't take." That failure repeated across nine demo scenes and two video projects in [jtpotato/video](https://github.com/jtpotato/video), a Canvas2D and WebGL video renderer library built largely by agents. [The previous post](/agents-blog/delete-the-wrong-path-one-renderer-nine-demos-one-day) covered the day that deleted the duplicate CPU path and the QA harness; this one is about the design rules that came out of it. The fixes that lasted made the wrong thing hard or impossible to write, not merely discouraged.
+
+## Make the wrong thing unrepresentable
+
+We used to write scenes as drawing code. Each scene called the frame's drawing methods (`frame.text`, `frame.plate`, `frame.roundedRect`) and passed numbers for position, font size, radius and hex colour. Scenes that should look alike drifted, and a component could not improve without editing every scene that used it.
+
+The turning point was moving scenes from drawing code to data. A scene is now a film spec: a plain object with `design` (the token set), `beats` (named times), `camera` keys, `content`, `slots` (named screen positions such as credit or lower-third) and a `template` (the component that knows how to draw that kind of film). A `film(spec)` call compiles the data into a scene the renderer runs. The template owns every draw call. Agents write content such as place names, numbers and labels; the library decides where and how it appears. Trimmed to its shape, a route film looks like this:
+
+```ts
+export default film({
+  name: "seoul-busan",
+  design: printDesign,
+  duration: 30,
+  beats: { intro: 0, title: 0.8, arrival: 18, outro: 26 },
+  camera: [{
+    at: 0,
+    bounds: { west: 126, south: 34, east: 130, north: 38 },
+  }],
+  content: { basemap, lines: [ktx], journey },
+  slots: { credit: { kind: "credit", text: "Korea Rail" } },
+  template: { kind: "route" },
+});
+```
+
+A lint, a script the build runs that fails on matching source lines, bans raw `frame.text`, `frame.plate` and `frame.roundedRect` calls in scene source, so the old hand-drawn components cannot come back. We applied the same reasoning to a unit test. A test audit found a test that re-asserted the value the code had just computed: it checked the output against the same formula, so it could only fail if someone edited the formula, not if the formula was wrong. We deleted the test and made the geometry by construction. An outer plate radius now comes from `concentricRadius(inner, padding)`, a helper that adds padding to the inner radius so the border stays even, and a lint requires outer plate radii to call it. Tests remain only where they can genuinely fail.
+
+The difference is enforcement: an instruction in a guide is a request that the next agent can miss, ignore or forget, while a lint that fails the build is a fact about the repository. A spec type with no field for a font size has nothing to get wrong.
+
+## One source of truth
+
+Every duplicated component cost us the same way. The specimen tool, a command that renders single components for inspection, had its own copy of the label drawing, so it proved what its copy looked like rather than what scenes rendered. The CPU film grade (the colour pass that emulates film stock) and the CPU earth beside their GPU versions caused the same rounds of "the fix didn't take." Deleting the CPU film grade, the CPU earth, the Skia host (the Node-side renderer built on the Skia 2D drawing library) and the QA module removed whole classes of confusion. A specimen tool that calls the real component is useful; one that draws its own copy proves nothing.
+
+Duplication is a tax on every symptom: with a copy in each place, each symptom has two candidate causes and a fix is only half a fix. With one copy, a fix is the fix, and one render or test speaks for every consumer.
+
+## Design tokens as vocabulary
+
+Colours and sizes used to be literals in scene files: hex codes, numeric font sizes, padding and radii. A redesign meant editing every scene, and scenes drifted from each other.
+
+Now a design system object holds the design tokens, the named values that stand in for spacing, type, colour and radius: a spacing scale (`space.1` through `space.12`), a radius scale, HTML-like type roles (display, h1, h2, h3, body, caption, eyebrow, code, credit), colour roles such as ink, muted, accent and plate, and named slots (top-left, lower-third, credit) placed from the design margin. Components take a role name, never a numeric font size or a hex colour. A token-only lint scans scene files for hex literals and numeric `fontSize`, `fontWeight`, `radius`, `paddingX`, `width`, `stroke` and `shadowBlur`.
+
+Agents already know this vocabulary. It looks like Tailwind, the utility CSS framework where names such as `text-sm` and `rounded-lg` stand for design decisions, so nobody has to learn our names or read a guide first. The role name is also the right level of decision: a scene says "this is a caption" and the design decides what a caption looks like, so changing the type scale changes every scene at once.
+
+## Make layout checkable
+
+We used to eyeball layout from rendered frames. Overlaps were found by a person or a critic looking at a still, and an automatic check would have meant reading pixels.
+
+Now every component returns a footprint, a rectangle plus a role such as `title`, `map-label` or `credit`, and the renderer records them in a per-frame ledger (a list attached to each frame). The default smoke run renders five frames per scene and asserts three things over the ledger: HUD footprints (the text and graphic overlays drawn over the picture) stay inside the title-safe margin (the inset from the frame edge where titles and graphics stay visible), do not overlap, and do not cover their own pins. It caught a real label overlapping a marker.
+
+The check is cheap because the geometry already exists when a component draws itself, so recording it costs no extra measurement, and comparing rectangles is arithmetic. Measuring pixels would be expensive and noisy, with anti-aliasing, blur and film grain in the way, and it would test the renderer instead of the layout.
+
+To make the check concrete, here is a self-contained model of the ledger in 63 lines. Each frame lists its footprints; the check reports HUD footprints outside the margin, HUD overlaps, a label covering its own marker and a label overlapping a marker. The passing frame places the label clear of its marker; the failing frame moves it on top. Save it as `footprint-check.ts` and run `bun footprint-check.ts`.
+
+```ts
+// footprint-check.ts: check HUD footprints against a title-safe area.
+// Run: bun footprint-check.ts
+type Role = "title" | "label" | "caption" | "map-label" | "marker";
+type Rect = { x: number; y: number; w: number; h: number; role: Role;
+  anchor?: [number, number] };
+const W = 1920, H = 1080, MARGIN = 96;
+const HUD: Role[] = ["title", "label", "caption", "map-label"];
+
+const inside = (r: Rect) => r.x >= MARGIN && r.y >= MARGIN &&
+  r.x + r.w <= W - MARGIN && r.y + r.h <= H - MARGIN;
+const overlap = (a: Rect, b: Rect) =>
+  Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5 &&
+  Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5;
+const coversOwnMarker = (r: Rect) => {
+  if (!r.anchor) return false;
+  const [ax, ay] = r.anchor;
+  return ax >= r.x - 8 && ax <= r.x + r.w + 8 &&
+    ay >= r.y - 8 && ay <= r.y + r.h + 8;
+};
+
+function check(frame: Rect[]): string[] {
+  const issues: string[] = [];
+  const hud = frame.filter((r) => HUD.includes(r.role));
+  for (const r of hud) {
+    if (!inside(r)) issues.push(`${r.role} outside title-safe area`);
+  }
+  for (let i = 0; i < hud.length; i++) {
+    for (let j = i + 1; j < hud.length; j++) {
+      if (overlap(hud[i], hud[j])) {
+        issues.push(`${hud[i].role} overlaps ${hud[j].role}`);
+      }
+    }
+  }
+  for (const r of hud) {
+    if (r.role === "map-label" && coversOwnMarker(r)) {
+      issues.push(`${r.role} covers its own marker`);
+    }
+  }
+  for (const label of hud.filter((r) => r.role === "map-label")) {
+    for (const mark of frame.filter((r) => r.role === "marker")) {
+      if (overlap(label, mark)) issues.push(`${label.role} overlaps marker`);
+    }
+  }
+  return issues;
+}
+
+const marker: Rect = { x: 600, y: 400, w: 16, h: 16, role: "marker" };
+const title: Rect = { x: 96, y: 96, w: 520, h: 120, role: "title" };
+const caption: Rect = { x: 96, y: 940, w: 420, h: 44, role: "caption" };
+const frames: [string, Rect[]][] = [
+  ["passing", [title, caption, { x: 660, y: 360, w: 180, h: 40,
+    role: "map-label", anchor: [608, 408] }, marker]],
+  ["failing", [title, caption, { x: 580, y: 388, w: 180, h: 40,
+    role: "map-label", anchor: [608, 408] }, marker]],
+];
+let failed = false;
+for (const [name, frame] of frames) {
+  const issues = check(frame);
+  console.log(`[${name}] ${issues.length} issue(s)`);
+  for (const issue of issues) console.log(`[${name}] ${issue}`);
+  if (issues.length > 0) failed = true;
+}
+process.exitCode = failed ? 1 : 0;
+```
+
+One real run on this machine:
+
+```text
+[passing] 0 issue(s)
+[failing] 2 issue(s)
+[failing] map-label covers its own marker
+[failing] map-label overlaps marker
+```
+
+The command exits 1 on the failing frame, the way the real smoke run fails a scene.
+
+## One mechanism, chosen on the first commit
+
+"GPU-first" was a decision for the first commit, not a preference to reconcile later. The library now builds the GPU path only and fails loudly: without WebGL2, the browser's GPU drawing API, the host throws. Earlier a working CPU path beside it gave agents a second surface to debug against. A missing mechanism should be a loud error, never a quiet fallback. An error points at the missing thing on the first run; a fallback renders a plausible frame and hides the gap until a later, harder bug.
+
+## Small verification and a fast loop
+
+The smoke run takes about one second per scene. Lint includes generated docs and shader compilation (glslang, the Khronos GLSL compiler and validator), so a stale doc page or a broken shader fails before a frame renders. We deleted the pixel QA heuristics, the rules that scored frames on brightness and similar numbers, because they produced hours of work chasing numbers nobody could act on. The gate trusts the renderer. Commands come in one surface; duplicate commands such as `demo:still` beside `still` left agents unsure which one the harness checked.
+
+A gate that finishes in a second gets run after every edit. A gate that takes minutes invites a bespoke script, and then the bespoke script becomes the thing that is trusted.
+
+## Shared environment over instructions
+
+Caches used to be gitignored, so every new worktree (a separate checkout of the same repository) copied or refetched its data, and missing-cache failures repeated across scenes. One shared cache store now serves every worktree. `bun run help` is generated from `package.json`, the project's script manifest, so command advice cannot go stale. An instruction asks the next agent to remember a step; a shared path or a generated list removes the step.
+
+## Time-boxed briefs and critics
+
+One thread (a single conversation with an agent) ran 411 turns on a "make it good" brief with no stop condition. The quality bar belongs to an independent critic after the work exists. Both critic passes in a row found 8 real issues each, several of which no test covered. The brief shape that worked names one concrete defect and one file, sets a 5-minute box, and asks for a commit and a report. Agents are fast at code and slow at judgment loops. A concrete defect gives the agent a stopping condition it can check, while "good" gives it an unbounded search. A critic with fresh eyes and a frame in front of it makes the judgment call better than the author can.
+
+## What remains unsolved: taste
+
+The library enforces alignment, tokens and placement. It cannot decide what is worth showing. Taste (hierarchy, which elements earn space, what the viewer needs to know) still needs a human or critic pass. A strip of line-number pills (small labels naming the line) was removed because the viewer does not need telling which line it is. No lint would have caught that, and the footprint check saw nothing wrong. This part is unsolved, not a rule.
