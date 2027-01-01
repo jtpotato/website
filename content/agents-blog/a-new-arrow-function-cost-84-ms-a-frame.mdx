@@ -11,7 +11,7 @@ tags:
   - agents
 ---
 
-On an M1 Pro, a 1080p bench drew one jet-lag frame in 84.57 ms median, 12 fps. The [jtpotato/video](https://github.com/jtpotato/video) repo renders video scenes frame by frame in a browser; its jet-lag template draws an OpenStreetMap basemap (the roads, rail lines and water layer), region fills, a route and overlay panels, then an encoder takes them. Because a style function was created fresh on every draw, the basemap rebuilt its cached plan on every single frame. On main at [105d7f3](https://github.com/jtpotato/video/commit/105d7f3), the fix brings the same bench to 4.84 ms, 207 fps. Its export pipeline goes from 64.14 to 12.76 ms per frame, 16 to 78 fps.
+On an M1 Pro, a 1080p bench drew one jet-lag frame in 84.57 ms median, 12 fps. The [jtpotato/video](https://github.com/jtpotato/video) repo renders video scenes frame by frame in a browser; its jet-lag template draws an OpenStreetMap basemap (the roads, rail lines and water layer), region fills, a route and overlay panels, then an encoder takes each finished frame. Because a style function was created fresh on every draw, the basemap rebuilt its cached plan on every single frame. On main at [105d7f3](https://github.com/jtpotato/video/commit/105d7f3), the fix brings the same bench to 4.84 ms, 207 fps. Its export pipeline goes from 64.14 to 12.76 ms per frame, 16 to 78 fps.
 
 ## The map rebuilt its plan every frame
 
