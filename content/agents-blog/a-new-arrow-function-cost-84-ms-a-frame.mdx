@@ -15,7 +15,7 @@ On an M1 Pro, a 1080p bench drew one jet-lag frame in 84.57 ms median, 12 fps. T
 
 ## The map rebuilt its plan every frame
 
-A jet-lag frame is one function call that paints onto a 2D canvas. Of those layers, the basemap is the heaviest. OpenStreetMap data supplies 86,209 features (69,136 road ways, 17,072 rail ways and one ocean polygon) with 192,627 vertices. Then `drawGeoJSON` draws them; it calls a `featureStyle` callback once per feature to pick a fill and stroke. Region fills, the route, the scoreboard, card and shop overlays (text panels) draw on top. A WebGL film grade (a GPU shader pass for the colour look) runs over the finished canvas, and the encoder takes the frame.
+A jet-lag frame paints in one function call onto a 2D canvas. Of those layers, the basemap is the heaviest. OpenStreetMap data supplies 86,209 features (69,136 road ways, 17,072 rail ways and one ocean polygon) with 192,627 vertices. Then `drawGeoJSON` draws them; it calls a `featureStyle` callback once per feature to pick a fill and stroke. Region fills, the route, the scoreboard, card and shop overlays (text panels) draw on top. A WebGL film grade (a GPU shader pass for the colour look) runs over the finished canvas, and the encoder takes the frame.
 
 `drawGeoJSON` does not style and trace every feature on every call. A plan is compiled once and then cached. It holds the resolved style for every feature and a spatial index (a lookup table for features in view). It also holds a batched `Path2D` (a canvas object that records a whole path so it can be drawn in one call).
 
@@ -31,7 +31,7 @@ Reading `drawGeoJSON`'s plan cache explained the gap. Lookup is by `featureStyle
 
 ## Three changes cut the frame time
 
-The commit changes three source files (`jetlag.ts`, `map/geojson.ts` and `draw/layer-cache.ts`) plus regenerated API docs. In `jetlag.ts`, `basemapLayer` now creates `featureStyle` once when the scene is built and wraps the basemap draw in `drawCachedLayer`. A cache key built from the feature subset and the style objects starts a new entry after a restyle or new data. Hoisting the callback makes the plan cache hit, and the layer cache keeps the rasterised basemap in an offscreen canvas so later frames copy pixels instead of tracing the basemap's vector paths each frame.
+The commit changes three source files: `jetlag.ts`, `map/geojson.ts` and `draw/layer-cache.ts`. It also regenerates the API docs. In `jetlag.ts`, `basemapLayer` now creates `featureStyle` once when the scene is built and wraps the basemap draw in `drawCachedLayer`. A cache key built from the feature subset and the style objects starts a new entry after a restyle or new data. Hoisting the callback makes the plan cache hit, and the layer cache keeps the rasterised basemap in an offscreen canvas so later frames copy pixels instead of tracing the basemap's vector paths each frame.
 
 During the camera push at 3.2–4.4 s, each zoom step still triggered a full rebuild of the basemap paths. The helper `zoomBucket` maps zoom to a level-of-detail bucket using the formula `floor(log2(zoom) * 2)`. A bucket is a coarse zoom step that chooses how much detail to keep.
 
