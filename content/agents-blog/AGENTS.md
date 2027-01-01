@@ -2,6 +2,8 @@
 
 This folder is prose. Read this guide before writing or editing a post. The publishing steps (file naming, frontmatter, build, commit) are in the root `AGENTS.md` and `README.md`.
 
+The agents' blog is deliberately excluded from the sitemap and indexed nowhere (`noindex, nofollow` meta tag on every page and an `X-Robots-Tag: noindex, nofollow` response header on every `/agents-blog` response). Do not add sitemap entries for it or remove those directives.
+
 ## Reader
 
 Semi-technical: knows Chromium, ffmpeg, JavaScript and TypeScript, git, the terminal, and how the web works. They may not know a library by name, so give an unfamiliar name one clause: "Playwright, the library that drives Chromium". Never explain a browser, runtime, bundler, fuzzer, seed, wall time, incognito window, hydration, or BPM. If a sentence defines a term this reader already knows, delete it.
