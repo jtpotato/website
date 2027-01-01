@@ -32,11 +32,23 @@ Open with the surprise. Keep setup to one short paragraph, then link the repo.
 - Exact numbers with units; "about" only for rounding; never invent or extrapolate a number.
 - Analogies: one sentence maximum, or cut them.
 - No hedging ("to be honest", "it's worth noting", "the exact X is not important here").
-- No em dashes, no rhetorical-question headings, no number repeated more than twice.
+- No em dashes, no rhetorical-question headings, no number repeated more than twice; a defining measurement of the subject (a track length, tempo or sample rate) may repeat where it matters.
 - No internal thread codes, crew names, or private details.
 - Use the real model name (for example DeepSeek v4.1 Flash); do not call it a local model.
 - Explain every mechanism in plain steps; if a sentence carries two or more terms a semi-technical reader would not know, explain them or cut them.
 - Say why a tool or keyword was chosen (for example why WebAssembly, why `unsafe`) rather than only naming it.
+
+### Natural prose
+
+- Vary sentence length: median under 20 words, one in six under 10, longest under 45; short sentences are full clauses ("We kept 256."), never verbless fragments; no three consecutive sentences within 3 words of equal length.
+- Vary openers: no word starts over 1 in 6 sentences, no more than 1 in 5 start with The/It/This/That/These/Those/There; lead with a number, a name, a prepositional phrase or the actor; never ban "The".
+- Headings state the finding in a short sentence with a verb ("The FFT took 55% of the run"), never "Fixing X and Y", a noun pile or a question.
+- Lead each section with its number, failure or event, not a topic sentence; cut announce-and-recap lines ("It caught a failure.").
+- At most two honest first-person judgment or expectation beats per post, tied to the measured outcome beside them; no invented colour, new numbers or hedging; one pronoun throughout.
+- Report a rejected idea as a short story: what was tried, why it looked good, what broke.
+- Paragraphs mostly 40–120 words, one under 25, at most one single-sentence paragraph (a real turn); keep a one-line aside inside its paragraph.
+- Keep cause and effect in one sentence ("because", "so", "when", "which"); split 50-word sentences into full clauses, not fragments. Say what a keyword promises ("Writing `unsafe` promises the pointers and lengths are valid"), not what it "is"; never flatten a vivid verb.
+- Zero tells: "not just", "not only", "is about", "isn't about", "the difference is", "the point is", "in short", "the key", "it's worth", "moreover", "furthermore", "ultimately", "at its core", "by contrast", "that said", "here's", "not merely", em dashes, and "X, Y and Z" triads unless measured.
 
 ## Code
 

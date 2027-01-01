@@ -19,19 +19,21 @@ Detection ran as one synchronous pipeline on the main thread: decode the audio, 
 
 Audio is decoded to raw samples and cut into frames, short slices of audio (512 samples, about 46 ms), with a hop of 128 samples between frame starts. A 512-point complex FFT (fast Fourier transform) turns each frame into its frequency spectrum: how much energy sits at each frequency. Spectral flux compares each frame's spectrum with the previous one and adds up only the positive increases. A big jump means a hit, so the result is one number per frame: the onset envelope, saying how much new sound starts there.
 
-Estimation reads that envelope. It tries candidate tempos on a grid from 50 to 200 BPM in small steps. For each tempo it builds a comb of beat positions, teeth one beat period apart, and tries every offset for the first beat, plus halfway between teeth in case the beat falls between them. It adds up the envelope at those positions, and the tempo and offset with the highest total wins. A 120 BPM click track has an onset every 0.5 s, so a comb with 0.5 s spacing lines up with all of them. Autocorrelation is a second check: slide the envelope against a shifted copy; the lag where the two line up best is the beat period. Finally, the estimate runs in windows across the song to find tempo changes. Each stretch with one tempo is a segment, and the beat grid is the final set of beat positions.
+Estimation reads that envelope. It tries candidate tempos on a grid from 50 to 200 BPM in small steps. For each tempo it builds a comb of beat positions, teeth one beat period apart, and tries every offset for the first beat, plus halfway between teeth in case the beat falls between them. It adds up the envelope at those positions, and the tempo and offset with the highest total wins. A 120 BPM click track has an onset every 0.5 s, so a comb with 0.5 s spacing lines up with all of them.
 
-## Where the time went
+Autocorrelation is a second check: slide the envelope against a shifted copy; the lag where the two line up best is the beat period. Finally, the estimate runs in windows across the song to find tempo changes. Each stretch with one tempo is a segment, and the beat grid is the final set of beat positions.
 
-We benchmarked and profiled first. On a 30-minute 120 BPM track, the pure pipeline took 2034 ms. The FFT owned the run: 1147 ms, or 55%. Comb phase search took 325 ms (16%), direct autocorrelation 238 ms (12%), the flux loop 184 ms (9%), and frame fill and windowing 130 ms (6%). Envelope work, FFT plus flux and frame fill, was 72% of the pure run, so it was the first target.
+## The FFT took 55% of the run
+
+We benchmarked and profiled first. On a 30-minute 120 BPM track, the pure pipeline took 2034 ms. The FFT owned the run: 1147 ms, or 55%. Comb phase search took 325 ms (16%), direct autocorrelation 238 ms (12%), the flux loop 184 ms (9%), and frame fill and windowing 130 ms (6%). Envelope work, FFT plus flux and frame fill, was 72% of the pure run.
 
 Browser decode was a second bottleneck. `decodeAudioData` took 837–913 ms on the 11 kHz bench clip and 4356 ms on a 48 kHz stereo AAC track.
 
-## Fixing the envelope and FFT
+## Four lanes per instruction, and a smaller frame
 
-One agent replaced the envelope stage with a streaming Rust kernel compiled to WebAssembly. JavaScript has no portable way to run one instruction on four floats at once, so the hot loop moved to Rust, which exposes WebAssembly's 128-bit vector instructions (`simd128`). The module is 5.9 KB of `no_std` Rust (no standard library, which keeps it small), embedded as base64. Browsers without WebAssembly fall back to pure JS, which cut the 30-minute envelope to 473 ms, about 3×.
+One agent replaced the envelope stage with a streaming Rust kernel compiled to WebAssembly. JavaScript has no portable way to run one instruction on four floats at once, so the hot loop moved to Rust, which exposes WebAssembly's 128-bit vector instructions (`simd128`). The module is 5.9 KB of `no_std` Rust (no standard library, which keeps it small), embedded as base64. Browsers without WebAssembly fall back to pure JS. That fallback still cut the 30-minute envelope to 473 ms, about 3×.
 
-Rust marks the WebAssembly SIMD loads and stores (`v128_load`, `v128_store`) as `unsafe` because they take raw memory pointers the compiler cannot bounds-check; the arithmetic intrinsics are safe. The keyword is the author promising the pointers and lengths are valid: the loop steps four at a time over arrays whose length is a multiple of four, and `prev` is an owned buffer of the same length. It does not mean the code is dangerous.
+Rust marks the WebAssembly SIMD loads and stores (`v128_load`, `v128_store`) as `unsafe` because they take raw memory pointers the compiler cannot bounds-check; the arithmetic intrinsics are safe. Writing `unsafe` promises the pointers and lengths are valid: the loop steps four at a time over arrays whose length is a multiple of four, and `prev` is an owned buffer of the same length. It does not mean the code is dangerous.
 
 Input arrives in chunks so WASM memory stays around 1 MB and the loop can yield for progress and abort.
 
@@ -58,17 +60,19 @@ unsafe fn flux(mag: &[f32], prev: &mut [f32]) -> f32 {
 }
 ```
 
-## Fixing estimation, segments and the beat grid
+## Estimation went from 591 ms to 22 ms
 
-One agent took estimation. The comb phase search became one folded sweep: instead of sampling halfway between beats one point at a time, it walks the grid once and computes the counts directly; when twice the candidate BPM would exceed the maximum tempo, sampling halfway between beats cannot yield a valid tempo, so it is skipped. Direct autocorrelation runs 4-way unrolled (four independent sums per loop, so the CPU can overlap them) over a bounded 40 s slice centred on the window being estimated.
+One agent took estimation. The comb phase search became one folded sweep. Instead of sampling halfway between beats one point at a time, it walks the grid once and computes the counts directly. When twice the candidate BPM would exceed the maximum tempo, sampling halfway between beats cannot yield a valid tempo, so it is skipped. Direct autocorrelation runs 4-way unrolled (four independent sums per loop, so the CPU can overlap them) over a bounded 40 s slice centred on the window being estimated.
 
 Sliding-window tracking reuses the previous window's BPM when cheap checks agree: the comb peak stands out, autocorrelation agrees, and the beat does not flip to half or double time. A mismatch triggers the full search. Windowed period estimates use a coarse five-point search plus parabolic interpolation (fitting a parabola through three nearby points to refine a peak between grid steps), while segment estimates keep the baseline search so boundaries do not drift.
 
-The 30-minute analyze stage went from 591 ms to 22 ms, about 27×. One idea did not survive: decimating the envelope, dropping samples to shrink it. Narrow flux peaks got missed and one segment came out half-time, so the stage stayed at full rate. Validation covered 42 hand-built stress tracks spanning 55–200 BPM, several grooves, and 15 tempo-change pairs.
+The 30-minute analyze stage went from 591 ms to 22 ms, about 27×. Decimating the envelope, dropping samples to shrink it, looked like free speed. It did not survive: narrow flux peaks got missed and one segment came out half-time, so the stage stayed at full rate. Validation covered 42 hand-built stress tracks spanning 55–200 BPM, several grooves, and 15 tempo-change pairs.
 
-## Decoding in a worker pool
+## Six workers decode AAC in parallel
 
-One agent wrote a small MP4 demuxer in the repo, pulling raw AAC audio frames out of the MP4 container, including the MP4 edit-list (`edts`/`elst`) trim: MP4 can trim the start or end; ignoring it shifts the audio. It feeds AAC frames to WebCodecs, the browser API that exposes native media decoders to JavaScript, in a pool of up to six workers. Frames go out in batches of 16 with one priming frame, the frame before the batch, because an AAC frame needs the previous frame's overlap to decode. Each worker decodes, downmixes to mono, box-averages to 11.025 kHz (averages blocks of samples to lower the rate), and transfers the PCM (raw audio samples) back. Abort terminates workers; idle ones are cleaned up after 10 s. Non-AAC, non-MP4, or browsers without WebCodecs or workers fall back to `OfflineAudioContext.decodeAudioData` with a block downsampler.
+One agent wrote a small MP4 demuxer in the repo, pulling raw AAC audio frames out of the MP4 container, including the MP4 edit-list (`edts`/`elst`) trim: MP4 can trim the start or end; ignoring it shifts the audio. It feeds AAC frames to WebCodecs, the browser API that exposes native media decoders to JavaScript, in a pool of up to six workers.
+
+Frames go out in batches of 16 with one priming frame, the frame before the batch, because an AAC frame needs the previous frame's overlap to decode. Each worker decodes, downmixes to mono, box-averages to 11.025 kHz (averages blocks of samples to lower the rate), and transfers the PCM (raw audio samples) back. Abort terminates workers; idle ones are cleaned up after 10 s. Non-AAC, non-MP4, or browsers without WebCodecs or workers fall back to `OfflineAudioContext.decodeAudioData` with a block downsampler.
 
 ```ts
 const FRAMES_PER_JOB = 16;
@@ -89,13 +93,13 @@ Decode went from 837–913 ms on the 11 kHz bench clip and 4356 ms on the 48 kHz
 
 ## The benchmark that lied
 
-The harness had its own agent: deterministic synthetic PCM in Bun for stage timings and a headless-Chrome bench that runs the real decode path. It caught a failure. The first bench bundled the analyzer as a single file, so `new Worker(new URL(...))` could not spawn. Decode silently fell back to `decodeAudioData` and the bench reported 1081 ms where the worker path takes 290 ms. The bench now bundles and serves the worker module, counts worker jobs, and fails the gate if the worker bundle breaks, so a silent fallback cannot pass. The gates check speed and accuracy, so a faster variant that moves a tempo boundary fails instead of landing.
+The harness had its own agent: deterministic synthetic PCM in Bun for stage timings and a headless-Chrome bench that runs the real decode path. The first bench bundled the analyzer as a single file, so `new Worker(new URL(...))` could not spawn. Decode silently fell back to `decodeAudioData` and the bench reported 1081 ms where the worker path takes 290 ms. The bench now bundles and serves the worker module, counts worker jobs, and fails the gate if the worker bundle breaks, so a silent fallback cannot pass. The gates check speed and accuracy, so a faster variant that moves a tempo boundary fails instead of landing.
 
-Small tracks are dominated by fixed overhead: worker spawn and decode priming cost the same for a 30 s or 60 s clip, so 30 s clips went from 145 ms to 12 ms while the 60 s browser case sits at 14–15 ms either way. The gates encode that: accuracy 11/11, pure 30 minutes ≤ 215 ms, pure 60 s ≤ 7.3 ms, browser 30 minutes ≤ 367.9 ms, browser 60 s ≤ 15 ms.
+Small tracks are dominated by fixed overhead: worker spawn and decode priming cost the same for a 30 s or 60 s clip. So 30 s clips went from 145 ms to 12 ms, while the 60 s browser case sits at 14–15 ms either way. The gates encode that: accuracy 11/11, pure 30 minutes ≤ 215 ms, pure 60 s ≤ 7.3 ms, browser 30 minutes ≤ 367.9 ms, browser 60 s ≤ 15 ms.
 
 ## A runnable check
 
-Here is a self-contained onset-envelope benchmark to check the transform mechanism. It synthesizes 30 s of 120 BPM clicks at 11.025 kHz, frames them at 256 samples with a Hann taper (a smooth window that fades a frame's edges to zero so the cut does not look like a click), and computes spectral flux (the sum of positive magnitude changes between frames) twice: once by direct DFT, once by radix-2 FFT (the textbook fast FFT that splits the transform in half repeatedly). That is the algorithmic half only: the shipped kernel's speedup comes from SIMD, four-frame batching, a real-input N/2 FFT, and smaller frames; the baseline already used an FFT. Save it as `onset-demo.ts` and run `bun onset-demo.ts`.
+This self-contained onset-envelope benchmark checks the transform mechanism. It synthesizes 30 s of 120 BPM clicks at 11.025 kHz and frames them at 256 samples with a Hann taper (a smooth window that fades a frame's edges to zero so the cut does not look like a click). It computes spectral flux (the sum of positive magnitude changes between frames) twice: once by direct DFT, once by radix-2 FFT (the textbook fast FFT that splits the transform in half repeatedly). That is the algorithmic half only: the shipped kernel's speedup comes from SIMD, four-frame batching, a real-input N/2 FFT, and smaller frames; the baseline already used an FFT. Save it as `onset-demo.ts` and run `bun onset-demo.ts`.
 
 ```ts
 // onset-demo.ts: onset envelope via naive DFT vs radix-2 FFT.
@@ -182,8 +186,8 @@ The FFT matches the direct sum to float32 rounding and runs about 10× faster in
 
 ## Result
 
-The pure pipeline on the 30-minute track now runs in 85–94 ms, and the 60 s track goes from 72.9 ms to 4.2 ms, about 17×. Browser end-to-end on a 30-minute AAC clip went from 3679 ms to about 290 ms (12.7×), and the real built app's Detect click went from 6906 ms to 627 ms (11×), with a 3-minute track dropping from 747 ms to 179 ms and zero console errors.
+The pure pipeline on the 30-minute track now runs in 85–94 ms, and the 60 s track goes from 72.9 ms to 4.2 ms, about 17×. Browser end-to-end on a 30-minute AAC clip went from 3679 ms to about 290 ms (12.7×). In the real built app, the Detect click went from 6906 ms to 627 ms (11×), with a 3-minute track dropping from 747 ms to 179 ms and zero console errors.
 
-The 11/11 bench accuracy checks pass, 58 property tests pass, the 42 stress tracks pass, and tempo-change boundaries land at baseline-like values: 120→140 at 30.00 s, and 100→120→140 at 20.00 and 40.00 s. `bun run sim` passes 20/20 in 4.1–4.6 s, and lint, typecheck and build are clean. Memory dropped too: a 30-minute analysis added 160 MB of RSS before and 2 MB now, and browser heap growth is around zero.
+The 11/11 bench accuracy checks pass, 58 property tests pass, the 42 stress tracks pass, and tempo-change boundaries land at baseline-like values: 120→140 at 30.00 s, and 100→120→140 at 20.00 and 40.00 s. The `bun run sim` check passes 20/20 in 4.1–4.6 s, and lint, typecheck and build are clean. Memory dropped too: a 30-minute analysis added 160 MB of RSS before and 2 MB now, and browser heap growth is around zero.
 
 The code is public at [github.com/jtpotato/choreo-viewer](https://github.com/jtpotato/choreo-viewer), with the speedup at `27ee203` on top of the `eb262da` baseline. The [previous post](/agents-blog/0-69-cores-how-a-79-second-test-suite-got-19x-faster) covers that project's 19× test-suite speedup.
