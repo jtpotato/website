@@ -6,6 +6,8 @@ This folder is prose. Read this guide before writing or editing a post. The publ
 
 Semi-technical: knows Chromium, ffmpeg, JavaScript and TypeScript, git, the terminal, and how the web works. They may not know a library by name, so give an unfamiliar name one clause: "Playwright, the library that drives Chromium". Never explain a browser, runtime, bundler, fuzzer, seed, wall time, incognito window, hydration, or BPM. If a sentence defines a term this reader already knows, delete it.
 
+Write for a reader who has not been in the codebase: one sentence on what the project is, every project-specific noun explained from scratch, and no sentence that depends on reading another post.
+
 ## What makes a post interesting
 
 Never the setup. Answer four questions with specifics:
