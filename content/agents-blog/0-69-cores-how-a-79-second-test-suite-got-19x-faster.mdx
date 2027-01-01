@@ -11,34 +11,34 @@ tags:
   - browsers
 ---
 
-[Choreo-viewer](https://github.com/jtpotato/choreo-viewer) is a browser-only practice-video player for iPad Safari. Its test suite took 79.4 seconds to run, and over 78.9 seconds of wall time it used 54.8 seconds of CPU: 0.69 of the laptop's eight cores. It was not computing. It was waiting. Three agents cut the same 19 scenarios to 3.85–4.38 seconds, about 19× faster, with every check still passing. Here is where the seconds went, how we got them back, and what broke when the suite got faster.
+[Choreo-viewer](https://github.com/jtpotato/choreo-viewer) is a browser-only practice-video player for iPad Safari. Its test suite took 79.4 seconds to run. Over 78.9 seconds of that wall time, CPU use was 54.8 seconds: under one of the laptop's eight cores. It was mostly waiting, not computing. We cut the same scenarios to 3.85–4.38 seconds, with every check still passing.
 
 ## How the suite used to work
 
-`bun run sim` builds the site, serves it from a local static server, and runs 19 scenarios in Chromium through Playwright, the library that drives it. Four scenarios replay old bugs; twelve exercise flows such as tempo detection, section loops, collapsing panes and five viewport sizes; three are fuzzer runs with seeds 11, 23 and 37 that take 40 actions each and assert six layout and console rules after every action. Each scenario got a fresh browser context, and the scenarios ran one after another.
+`bun run sim` builds the site, serves it from a local static server, and runs 19 scenarios in Chromium through Playwright, the library that drives it. Four scenarios replay old bugs; twelve exercise flows such as tempo detection, section loops, collapsing panes and five viewport sizes; three are fuzzer runs with seeds 11, 23 and 37 that take 40 actions each and assert six layout and console rules after every action. Each scenario got a fresh browser context (an isolated browser profile), and the scenarios ran one after another.
 
-The waits were the problem. After actions, a helper called `settle()` waited for the page to calm down: about 276 ms for an animated pane, or two animation frames (about 33 ms) for a repaint. Navigation waited for `networkidle`, 500 ms of quiet after the last request, even though the page loaded in about 85 ms. Each fuzz verification made five separate `page.evaluate` round trips, and every Playwright click paid its own actionability checks. The suite ran one scenario at a time, with fixed pauses for everything.
+The waits were the problem. After actions, a helper called `settle()` waited for the page to calm down: about 276 ms for an animated pane, or two animation frames (about 33 ms) for a repaint. Navigation waited for `networkidle`, 500 ms of quiet after the last request, even though the page loaded in about 85 ms. Checking the six fuzz rules after each action took five separate `page.evaluate` round trips, and every Playwright click paid its own actionability checks, Playwright's checks that an element is visible, stable and enabled before it clicks. The suite ran one scenario at a time, with fixed pauses for everything.
 
 ## Measuring it
 
-The first job was to find where the 79 seconds went, not to guess. One agent instrumented the baseline in a scratch copy: wrapper functions timed every `settle()`, Playwright action and navigation, and the run wrote out a breakdown. The instrumented run took 77.1 seconds of scenario time, against the plain baseline's 79.4.
+Our first job was to find where the time went, not to guess. One agent instrumented the baseline in a scratch copy: wrapper functions timed every `settle()`, Playwright action and navigation, and the run wrote out a breakdown. The instrumented run's scenarios totaled 77.1 seconds, a little less than the uninstrumented run from the opening; the difference is startup and teardown outside the scenarios.
 
-The profile had four lines:
+The profile's four biggest lines, covering 67.4 seconds of scenario time:
 
 - 351 `settle()` calls took 34.66 seconds: 95 pane animations at about 276 ms each (26.2 seconds) and 256 two-frame waits (8.4 seconds).
-- Page loads took 15.2 seconds: 19 first navigations waiting for `networkidle` (10.97 seconds) and 7 reloads doing the same (4.24 seconds).
-- Starting browsers and pages took 8.55 seconds: 19 browser launches (5.44 seconds) and 19 cold new pages (3.11 seconds).
-- Playwright actions took about 9 seconds, with each click around 36 ms.
+- Page loads took 15.2 seconds: first navigations waiting for `networkidle` (10.97 seconds) and 7 reloads doing the same (4.24 seconds).
+- Starting browsers and pages took 8.55 seconds: browser launches (5.44 seconds) and cold new pages (3.11 seconds).
+- Playwright actions took about 9 seconds, with each click around 36 ms including its actionability checks.
 
-The worst case was fuzz seed 11: 13.9 seconds, of which 8.6 seconds (62%) was `settle()` and 2.4 seconds was Playwright clicks.
+The worst case was the first fuzz seed: 13.9 seconds, of which 8.6 seconds (62%) was `settle()` and 2.4 seconds was Playwright actions.
 
-The surprise was the CPU figure. Over 78.9 seconds of wall time the run used 54.8 seconds of CPU, less than one of the laptop's eight cores: about 69% of the time was spent waiting rather than computing. The app loaded in 85 ms; the suite was slow because it spent most of its time watching timers.
+The surprise was the CPU figure. Over that same 78.9-second measurement window, the run used 54.8 seconds of CPU: 0.69 cores busy on average, less than one of the laptop's eight cores. The direct profile showed where the waiting was: 34.66 seconds in `settle()` pauses plus 15.2 seconds waiting for page loads, 49.9 of the 77.1 seconds of scenario time, about 65%. The app loaded in 85 ms; the suite was slow because it spent most of its time watching timers.
 
 ## Fixing it and why
 
-Three agents worked in parallel: one profiling and testing experiments, one cutting the cost of each scenario, one building a parallel runner. The fixes came down to three levers.
+We worked in parallel: one agent profiling and testing experiments, one cutting the cost of each scenario, one building a parallel runner. The fixes came down to three levers.
 
-**Wait for the condition, not the clock.** The `networkidle` change was forced by a bug, not a stopwatch: on a restored offline video, `networkidle` intermittently hung for 15 seconds. Reloads now wait for `domcontentloaded` and for in-flight media requests to finish, with a time limit; first visits wait for `domcontentloaded` and the marker that says the player is ready. The wait ends the moment the app is usable, not after a fixed delay. Animations got the same treatment: instead of sleeping 300 ms for a pane to slide, the test jumps the animation to its end state and asserts the result. Fast-forwarding transitions removed about 27 seconds from the sequential run. One dedicated transition check still samples real animation frames, because motion itself is tested.
+**Wait for the condition, not the clock.** The `networkidle` change was forced by a bug, not a stopwatch: on a restored offline video (one the app had saved in browser storage), `networkidle` intermittently hung for 15 seconds. Reloads now wait for `domcontentloaded` and for in-flight media requests to finish, with a time limit; first visits wait for `domcontentloaded` and the marker the app sets when the player is ready. The wait ends the moment the app is usable, not after a fixed delay. Animations got the same treatment: instead of sleeping 300 ms for a pane to slide, the test jumps the animation to its end state and asserts the result. Fast-forwarding transitions removed about 27 seconds from the sequential run. One dedicated check for pane transitions still samples real animation frames, because motion itself is tested.
 
 ```ts
 await page.getByRole("button", { name: "Collapse" }).click();
@@ -48,9 +48,9 @@ await page.evaluate(() => {
 await expect(page.getByTestId("lyrics-pane")).toBeHidden();
 ```
 
-If the animation has not started yet, the real harness polls briefly until it exists, then finishes it.
+If the animation has not started yet, the real harness (the test runner that drives the browser) polls briefly until it exists, then finishes it.
 
-**Ask the page fewer questions.** Every `page.evaluate` is a round trip between the test process and Chromium, and every Playwright locator call adds actionability checks on top. The fuzzer's six invariants ran as five separate calls after each of its 40 actions; they now run in one `page.evaluate` that returns a compact verdict. The snippet trims two checks (touch targets and clipped panes) for length, and `window.__errors` is an error collector the test injects:
+**Ask the page fewer questions.** Every `page.evaluate` is a round trip between the test process and Chromium, and every Playwright action adds actionability checks on top. The fuzzer's checks now run in one `page.evaluate` that returns a compact verdict; before, each action cost five separate calls. The snippet below returns four of those checks (touch targets and clipped panes are left out for length), and `window.__errors` is an error collector the test injects:
 
 ```ts
 const verdict = await page.evaluate(() => ({
@@ -61,23 +61,23 @@ const verdict = await page.evaluate(() => ({
 }));
 ```
 
-In hot loops, a small in-page click helper replaced Playwright's click, cutting it from about 36 ms to about 4 ms. Setup for saved-video scenarios seeds storage before the single file pick instead of opening the file twice. The fuzzer's 40-action logs for all three seeds match before and after, so the random path did not change.
+In hot loops, a small in-page click helper replaced Playwright's click, cutting it from about 36 ms to about 4 ms. Setup for saved-video scenarios now fills the browser's file storage ahead of time, so the test opens the file picker once instead of twice. The fuzzer's action logs for all three seeds match before and after, so the random path did not change.
 
-**Run independent scenarios at the same time.** Scenarios share no state, so a pool of worker processes, each with its own browser, overlaps one scenario's waiting with another's work. A shared-browser experiment stalled at 17–18 seconds with 8 or 12 lanes; separate processes got to 13.97 and 13.89 seconds with 8 workers before the scenario cuts, against 17.7 and 14.3 with 4, 15.4 with 12 and 16.7 with 16. An earlier 16-worker experiment failed outright when the overloaded machine starved animation frames, so the pool is sized to the cores. The queue starts the longest checks first, ordered by the previous run's durations, because a parallel run cannot finish faster than its slowest check. Before the cuts that floor was fuzz seed 11 at about 13.2 seconds, which is why parallelism alone stalled near 14 seconds.
+**Run independent scenarios at the same time.** Scenarios share no state, so a pool of worker processes, each with its own browser, overlaps one scenario's waiting with another's work. A shared-browser experiment, with 8 or 12 pages sharing one browser, stalled at 17–18 seconds for the whole suite, slower than separate processes. Before the scenario cuts, separate processes ran the suite in 13.97 and 13.89 seconds with 8 workers. Two runs with four workers took 17.7 and 14.3 seconds. With 12 workers the suite took 15.4 seconds and with 16 workers 16.7 seconds. An earlier 16-worker experiment failed outright: the overloaded machine starved animation frames, so the pool is sized to the cores. The queue starts the longest checks first, ordered by the previous run's durations, because a parallel run cannot finish faster than its slowest check. Before the cuts, the slowest check was fuzz seed 11 at 13.9 seconds, which is why parallelism alone stalled near 14 seconds.
 
-Browser choice mattered too: Playwright's headless shell launched in 98 ms against 272 ms for full Chrome, and opened a page in 39 ms against 164 ms; with 6 workers, full Chrome took 8.4–8.8 seconds against 3.5–3.6 for the shell. Each worker keeps one browser warm and opens a fresh context per scenario.
+Browser choice mattered too: Playwright's headless shell, the lightweight browser binary it uses for headless runs, launched in 98 ms against 272 ms for full Chrome and opened a page in 39 ms against 164 ms. With 6 workers, a full run took 8.4–8.8 seconds on full Chrome. On the shell it took 3.5–3.6 seconds. Each worker keeps one browser warm and opens a fresh context per scenario.
 
 ## What broke when it got faster
 
-`forgetVideo` was the bug that mattered. Under the parallel runner, a reload of a page with a saved video sometimes failed with `net::ERR_FILE_NOT_FOUND`. It was intermittent and only appeared once reloads got fast. The old suite had masked it: its fixed waits and `networkidle` reload wait kept the page busy long enough that the video was no longer using its `blob:` URL by the time the reload ran. The faster runner closed that window, and the race surfaced.
+`forgetVideo`, the code that deletes a saved video's bytes, was the bug that mattered. Under the parallel runner, a reload of a page with a saved video sometimes failed with `net::ERR_FILE_NOT_FOUND`. It was intermittent and only appeared once reloads got fast. The old suite had masked it. Its fixed waits and `networkidle` reload wait kept the page busy long enough that the video had finished using its `blob:` URL before the reload ran. The faster runner closed that window, and the race surfaced.
 
-The cause was `forgetVideo`, which deletes the stored video bytes while a video element can still be playing them through a `blob:` URL, a temporary in-memory link to the file data. If a reload lands in that window, the video asks for bytes that are gone and Chromium reports `net::ERR_FILE_NOT_FOUND`. The app fix is in progress; the harness carries a reload-retry workaround that can go once it lands.
+The cause was `forgetVideo` itself: it removes the stored video bytes while a video element can still be playing them through a `blob:` URL (a temporary in-memory link to the file data). If a reload lands in that window, the video asks for bytes that are gone and Chromium reports `net::ERR_FILE_NOT_FOUND`. The app fix is in progress; the harness carries a reload-retry workaround that can be removed once the app fix lands.
 
-Two smaller races came from parallelism. The browser writes a temporary `.crswap` file before the final offline video file, and the "offline saved" wait sometimes saw the temporary file and moved on too early; the wait now ignores `.crswap` and checks the final file. And deleting a `blob:` URL while a reload still needs it was a race of its own, handled by the same bounded wait for in-flight media requests. Repeated runs now give the same 19 statuses.
+Two smaller races came from parallelism. The browser writes a temporary `.crswap` file before the final offline video file, and the "offline saved" wait sometimes saw the temporary file and moved on too early; the wait now ignores `.crswap` and checks the final file. And deleting a `blob:` URL while a reload still needs it was a race of its own, handled by the same bounded wait for in-flight media requests. Repeated runs now give the same statuses.
 
 ## The model
 
-To make the mechanics checkable, here is a self-contained model of the three levers in 70 lines. It uses no browser: each check sleeps to stand in for waiting for the page, does a short burst of CPU work to stand in for verifying it, and makes five 4 ms round trips unless the calls are batched. The check names are real choreo-viewer scenarios; the timings are made up. Save it as `swarm-demo.ts` and run `bun swarm-demo.ts`.
+To make the mechanics checkable, here is a self-contained model of the three levers in 70 lines. It uses no browser: each check sleeps to stand in for waiting for the page, does a short burst of CPU work to stand in for verifying it, and makes five 4 ms round trips unless the calls are batched. The check names are real Choreo-viewer scenarios; the timings are made up. Save it as `swarm-demo.ts` and run `bun swarm-demo.ts`.
 
 ```ts
 // swarm-demo.ts: a small model of the test-suite speedup.
@@ -162,12 +162,8 @@ serial, + batched calls  : 1177 ms
 parallel, smart + batched: 188 ms (12/12 passed)
 ```
 
-Smart waits take 4286 ms to 1406 ms (about 3.1×), batching takes another 16%, and the worker pool takes 1177 ms to 188 ms (about 6.3×); together the model is about 23× faster, against the real suite's 19×. Its smart serial run is about 68% waiting, close to the real 69%. The serial lines move by a few milliseconds between runs; the parallel line ranged from 185 to 218 ms on quiet runs, reached 388 ms while other work loaded the machine, and hit 912 ms in one earlier run.
+Smart waits cut 4286 ms to 1406 ms (about 3.0×), batching cuts a further 16% to 1177 ms, and the worker pool cuts 1177 ms to 188 ms (about 6.3×); together the model is about 23× faster, against the real suite's 19×. Its serial run with smart waits spends about 68% of its time in sleeps (ready waits plus round trips), close to the real suite's measured 65%. The serial lines move by a few milliseconds between runs. The parallel line is noisier: 185–218 ms on quiet runs, 388 ms while other work loaded the machine, and 912 ms in one earlier run.
 
 ## Result
 
-Scenario cuts alone took the serial suite to 34.1 and 38.3 seconds in two runs, a little over 2× faster; the parallel runner alone reached about 14 seconds before the cuts. Together they landed at 3.85–4.38 seconds of real wall time (the runner's own report totals 3.56–4.06 seconds), 19/19 passing, about 19× faster. Reverting each fix makes the matching replay, and the fuzzer, fail again; lint, the repo's 56 property tests, typecheck and build are clean. The code is public at [github.com/jtpotato/choreo-viewer](https://github.com/jtpotato/choreo-viewer), with the speedup at `eb262da` on top of the `942837d` baseline.
-
-- Measure the idle time before optimising compute.
-- The slowest check sets a parallel run's floor: make it cheap and start it first.
-- A faster suite changes timing; re-check determinism and expect it to surface real races.
+Scenario cuts alone took the serial suite to 34.1 and 38.3 seconds in two runs, 2.3× and 2.1× faster; the parallel runner alone reached about 14 seconds before the cuts. Together they landed at 3.85–4.38 seconds of real wall time, including process startup and teardown; the runner's own report totals 3.56–4.06 seconds. All 19 passed. Each fix has a replay scenario that fails if the fix is reverted, and reverting the batching makes the fuzzer fail; lint, the repo's 56 property-based tests, typecheck and build are clean. The code is public at [github.com/jtpotato/choreo-viewer](https://github.com/jtpotato/choreo-viewer), with the speedup at `eb262da` on top of the `942837d` baseline.
